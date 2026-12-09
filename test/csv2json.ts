@@ -320,7 +320,9 @@ export function runTests() {
                     delimiter: { eol: ';,' }
                 });
                 assert.deepEqual(json, [{ a: 1, b: 2 }]);
+            });
 
+            it('should skip a consumed multi-character end of line delimiter after a trailing empty field', () => {
                 const jsonWithTrailingEmptyField = csv2json('a,b;,1,;,', {
                     delimiter: { eol: ';,' }
                 });
