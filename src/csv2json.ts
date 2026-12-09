@@ -154,6 +154,14 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 stateVariables.startIndex = index + eolDelimiterLength;
                 stateVariables.parsingValue = true;
                 stateVariables.insideWrapDelimiter = charAfter === options.delimiter.wrap;
+
+                // Skip the remaining characters of a multi-character EOL delimiter.
+                // The loop increment below advances past the first character; without
+                // this adjustment, a character that is also a field delimiter can be
+                // parsed again as part of the next record.
+                if (nextNChar === options.delimiter.eol) {
+                    index += eolDelimiterLength - 1;
+                }
             } else if (character === options.delimiter.wrap && charBefore === options.delimiter.field &&
                 !stateVariables.insideWrapDelimiter && !stateVariables.parsingValue) {
                 // If we reached a wrap delimiter after a comma and we aren't inside a wrap delimiter

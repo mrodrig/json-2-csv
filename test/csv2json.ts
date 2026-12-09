@@ -315,6 +315,13 @@ export function runTests() {
                 assert.deepEqual(json, jsonTestData.comma);
             });
 
+            it('should skip all characters of a consumed multi-character end of line delimiter', () => {
+                const json = csv2json('a,b;,1,2;,', {
+                    delimiter: { eol: ';,' }
+                });
+                assert.deepEqual(json, [{ a: 1, b: 2 }]);
+            });
+
             // Test case for #153
             it('should wrap first column with crlf line break', () => {
                 const json = csv2json(csvTestData.firstColumnWrapCRLF, {
