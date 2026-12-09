@@ -320,6 +320,11 @@ export function runTests() {
                     delimiter: { eol: ';,' }
                 });
                 assert.deepEqual(json, [{ a: 1, b: 2 }]);
+
+                const jsonWithTrailingEmptyField = csv2json('a,b;,1,;,', {
+                    delimiter: { eol: ';,' }
+                });
+                assert.deepEqual(jsonWithTrailingEmptyField, [{ a: 1, b: '' }]);
             });
 
             // Test case for #153
