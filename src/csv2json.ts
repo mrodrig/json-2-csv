@@ -126,7 +126,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 splitLine = [];
                 stateVariables.startIndex = index + eolDelimiterLength;
                 stateVariables.parsingValue = true;
-                stateVariables.insideWrapDelimiter = charAfter === options.delimiter.wrap;
+                stateVariables.insideWrapDelimiter = nextNChar === options.delimiter.eol ?
+                    csv[index + eolDelimiterLength] === options.delimiter.wrap : charAfter === options.delimiter.wrap;
 
                 // Skip the remaining characters of a multi-character EOL delimiter.
                 // The loop increment below advances past the first character; without
@@ -161,7 +162,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 splitLine = [];
                 stateVariables.startIndex = index + eolDelimiterLength;
                 stateVariables.parsingValue = true;
-                stateVariables.insideWrapDelimiter = charAfter === options.delimiter.wrap;
+                stateVariables.insideWrapDelimiter = nextNChar === options.delimiter.eol ?
+                    csv[index + eolDelimiterLength] === options.delimiter.wrap : charAfter === options.delimiter.wrap;
 
                 // Skip the remaining characters of a multi-character EOL delimiter.
                 // The loop increment below advances past the first character; without

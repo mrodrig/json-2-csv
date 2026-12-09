@@ -329,6 +329,13 @@ export function runTests() {
                 assert.deepEqual(jsonWithTrailingEmptyField, [{ a: 1, b: '' }]);
             });
 
+            it('should not treat a wrap delimiter inside a consumed EOL as the next field state', () => {
+                const json = csv2json('a,b;"1,2;"', {
+                    delimiter: { eol: ';"' }
+                });
+                assert.deepEqual(json, [{ a: 1, b: 2 }]);
+            });
+
             // Test case for #153
             it('should wrap first column with crlf line break', () => {
                 const json = csv2json(csvTestData.firstColumnWrapCRLF, {
