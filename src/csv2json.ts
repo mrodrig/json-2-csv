@@ -6,7 +6,8 @@ import type { Csv2JsonParams, FullCsv2JsonOptions, HeaderField } from './types';
 import * as utils from './utils';
 
 export const Csv2Json = function (options: FullCsv2JsonOptions) {
-    const escapedWrapDelimiterRegex = new RegExp(options.delimiter.wrap + options.delimiter.wrap, 'g'),
+    const escapedWrapDelimiter = options.delimiter.wrap + options.delimiter.wrap,
+        unescapedWrapDelimiter = () => options.delimiter.wrap,
         excelBOMRegex = new RegExp('^' + excelBOM),
         valueParserFn = options.parseValue && typeof options.parseValue === 'function' ? options.parseValue : JSON.parse;
 
@@ -331,7 +332,7 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
      * This is done in order to parse RFC 4180 compliant CSV back to JSON
      */
     function unescapeWrapDelimiterInField(fieldValue: string) {
-        return fieldValue.replace(escapedWrapDelimiterRegex, options.delimiter.wrap);
+        return fieldValue.replaceAll(escapedWrapDelimiter, unescapedWrapDelimiter);
     }
 
     /**

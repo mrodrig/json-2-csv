@@ -325,6 +325,21 @@ export function runTests() {
                 assert.deepEqual(csv2json(json2csv(records, { delimiter }), { delimiter }), records);
             });
 
+            it('should preserve a selected header wrapped with a literal period', () => {
+                const json = csv2json('.abc.\nx', {
+                    delimiter: { wrap: '.' },
+                    keys: ['abc']
+                });
+                assert.deepEqual(json, [{ abc: 'x' }]);
+            });
+
+            it('should unescape literal dollar signs in headers and field values', () => {
+                const json = csv2json('$cost$$usd$\n$a$$b$$c$', {
+                    delimiter: { wrap: '$' }
+                });
+                assert.deepEqual(json, [{ 'cost$usd': 'a$b$c' }]);
+            });
+
             it('should use the provided end of line delimiter and still convert to json', () => {
                 const testEolDelimiter = '\r\n',
                     replacementRegex = new RegExp(options.delimiter.eol, 'g'),
