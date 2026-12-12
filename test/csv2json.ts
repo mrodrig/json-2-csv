@@ -2,7 +2,7 @@
 'use strict';
 
 import assert from 'assert';
-import { csv2json } from '../src/converter';
+import { csv2json, json2csv } from '../src/converter';
 import * as constants from '../src/constants';
 import * as utils from '../src/utils';
 import testJsonFiles from './config/testJsonFilesList';
@@ -86,6 +86,11 @@ export function runTests() {
                 assert.deepEqual(json, jsonTestData.quotesHeader);
             });
 
+            it('should unescape doubled quotes in a wrapped header', () => {
+                const json = csv2json('"say ""hi"""\nx');
+                assert.deepEqual(json, [{ 'say "hi"': 'x' }]);
+            });
+
             it('should convert csv containing quotes and commas to json', () => {
                 const json = csv2json(csvTestData.quotesAndCommas);
                 assert.deepEqual(json, jsonTestData.quotesAndCommas);
@@ -157,6 +162,16 @@ export function runTests() {
             it('should properly convert two empty field values if they occur at the end of the csv with no EOL at the end', () => {
                 const json = csv2json(csvTestData.emptyLastFieldValueNoEol);
                 assert.deepEqual(json, jsonTestData.emptyLastFieldValueNoEol);
+            });
+
+            it('should preserve a wrapped field followed by an empty final field at EOF', () => {
+                const json = csv2json('a,b,c\nx,",",');
+                assert.deepEqual(json, [{ a: 'x', b: ',', c: '' }]);
+            });
+
+            it('should round-trip a wrapped first field followed by an empty final field', () => {
+                const records = [{ b: ',', c: '' }];
+                assert.deepEqual(csv2json(json2csv(records)), records);
             });
 
             // Test case for #184
@@ -302,6 +317,12 @@ export function runTests() {
                     delimiter: { wrap: testWrapDelimiter }
                 });
                 assert.deepEqual(json, jsonTestData.comma);
+            });
+
+            it('should round-trip escaped headers and a trailing empty field with custom delimiters', () => {
+                const records = [{ 'say \'hi\'': ';', c: '' }],
+                    delimiter = { field: ';', wrap: '\'', eol: '\r\n' };
+                assert.deepEqual(csv2json(json2csv(records, { delimiter }), { delimiter }), records);
             });
 
             it('should use the provided end of line delimiter and still convert to json', () => {

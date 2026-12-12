@@ -14,7 +14,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
      * Trims the header key, if specified by the user via the provided options
      */
     function processHeaderKey(headerKey: string) {
-        headerKey = removeWrapDelimitersFromValue(headerKey);
+        const unwrapped = removeWrapDelimitersFromValue(headerKey);
+        headerKey = !options.headerFields && unwrapped !== headerKey ? unescapeWrapDelimiterInField(unwrapped) : unwrapped;
         if (options.trimHeaderFields) {
             return headerKey.split('.')
                 .map((component) => component.trim())
@@ -130,9 +131,10 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             } else if (index === lastCharacterIndex && character === options.delimiter.field) {
                 // If we reach the end of the CSV and the current character is a field delimiter
 
-                // Parse the previously seen value and add it to the line
-                const parsedValue = csv.substring(stateVariables.startIndex, index);
-                splitLine.push(parsedValue);
+                // A wrapped value was already added when its closing delimiter was parsed.
+                if (stateVariables.startIndex <= index) {
+                    splitLine.push(csv.substring(stateVariables.startIndex, index));
+                }
 
                 // Then add an empty string to the line since the last character being a field delimiter indicates an empty field
                 splitLine.push('');
@@ -184,12 +186,11 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 stateVariables.insideWrapDelimiter = false;
                 stateVariables.parsingValue = false;
                 // Next iteration will substring, add the value to the line, and push the line onto the array of lines
-            } else if (character === options.delimiter.wrap && (index === 0 || utils.getNCharacters(csv, index - eolDelimiterLength, eolDelimiterLength) === options.delimiter.eol && !stateVariables.insideWrapDelimiter)) {
-                // If the line starts with a wrap delimiter (ie. "*)
+            } else if (character === options.delimiter.wrap && index === stateVariables.startIndex) {
+                // An opening wrap may itself be followed by a field delimiter.
 
                 stateVariables.insideWrapDelimiter = true;
                 stateVariables.parsingValue = true;
-                stateVariables.startIndex = index;
             } else if (character === options.delimiter.wrap && charAfter === options.delimiter.field && stateVariables.insideWrapDelimiter) {
                 // If we reached a wrap delimiter with a field delimiter after it (ie. *",)
 
