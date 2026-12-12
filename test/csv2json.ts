@@ -343,6 +343,13 @@ export function runTests() {
                 assert.deepEqual(json, [{ a: '', b: 'x' }, { a: 'p', b: 'q' }]);
             });
 
+            it('should leave a quoted next field to the quote handler after an eol ending in the wrap delimiter', () => {
+                const json = csv2json('a,b;","x"', {
+                    delimiter: { eol: ';"' }
+                });
+                assert.deepEqual(json, [{ a: '', b: 'x' }]);
+            });
+
             // Test case for #153
             it('should wrap first column with crlf line break', () => {
                 const json = csv2json(csvTestData.firstColumnWrapCRLF, {

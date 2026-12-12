@@ -230,7 +230,7 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             } else if (character === options.delimiter.field && charBefore === options.delimiter.wrap &&
                 options.delimiter.eol.endsWith(options.delimiter.wrap) &&
                 csv.substring(index - eolDelimiterLength, index) === options.delimiter.eol &&
-                !stateVariables.insideWrapDelimiter && stateVariables.parsingValue) {
+                charAfter !== options.delimiter.wrap && !stateVariables.insideWrapDelimiter && stateVariables.parsingValue) {
                 splitLine.push('');
                 stateVariables.startIndex = index + 1;
             } else if (character === options.delimiter.field && charBefore !== options.delimiter.wrap &&
