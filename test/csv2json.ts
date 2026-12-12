@@ -174,6 +174,11 @@ export function runTests() {
                 assert.deepEqual(csv2json(json2csv(records)), records);
             });
 
+            it('should preserve a final wrapped newline after a wrapped empty field', () => {
+                const json = csv2json('h0,h1,h2\n",","","\n"');
+                assert.deepEqual(json, [{ h0: ',', h1: '', h2: '\n' }]);
+            });
+
             // Test case for #184
             it('should properly convert keys with escaped/nested dots in them', () => {
                 const json = csv2json(csvTestData.nestedDotKeys);
@@ -380,6 +385,12 @@ export function runTests() {
                 assert.deepEqual(json, jsonTestData.trimmedFields);
             });
 
+            it('should select the exact decoded header when quoted names differ by one quote', () => {
+                const csv = '"a""b","a""""b"\nx,y';
+                assert.deepEqual(csv2json(csv, { keys: ['a"b'] }), [{ 'a"b': 'x' }]);
+                assert.deepEqual(csv2json(csv, { keys: ['a""b'] }), [{ 'a""b': 'y' }]);
+            });
+
             it('should use the provided keys and still convert to json', () => {
                 const json = csv2json(csvTestData.assortedValues, {
                     keys: ['arrayOfStrings', 'object.subField']
@@ -445,6 +456,13 @@ export function runTests() {
                     headerFields: ['category']
                 });
                 assert.deepEqual(json, expectedJson);
+            });
+
+            it('should process the closing wrap after an embedded CRLF before a field delimiter or EOF', () => {
+                const json = csv2json('a,b,c\r\n"x","\r\n",z\r\n"y","","\r\n"', {
+                    delimiter: { eol: '\r\n' }
+                });
+                assert.deepEqual(json, [{ a: 'x', b: '\r\n', c: 'z' }, { a: 'y', b: '', c: '\r\n' }]);
             });
 
             // Test case for issue #240
