@@ -357,6 +357,13 @@ export function runTests() {
                 assert.deepEqual(json, [{ a: '', b: ';"' }]);
             });
 
+            it('should preserve quoted values ending with a comma before a CRLF delimiter', () => {
+                const json = csv2json('a,b\r\n1,"x,"\r\n2,y', {
+                    delimiter: { eol: '\r\n' }
+                });
+                assert.deepEqual(json, [{ a: 1, b: 'x,' }, { a: 2, b: 'y' }]);
+            });
+
             // Test case for #153
             it('should wrap first column with crlf line break', () => {
                 const json = csv2json(csvTestData.firstColumnWrapCRLF, {
@@ -370,6 +377,13 @@ export function runTests() {
                     delimiter: { eol: '\r\n' }
                 });
                 assert.deepEqual(json, [{ a: ',x', b: 'y' }]);
+            });
+
+            it('should handle an opening wrap delimiter after an eol following a trailing empty field', () => {
+                const json = csv2json('a,b\r\n1,\r\n"x",y', {
+                    delimiter: { eol: '\r\n' }
+                });
+                assert.deepEqual(json, [{ a: 1, b: '' }, { a: 'x', b: 'y' }]);
             });
 
             it('should strip the excel byte order mark character, if specified, and convert to json', () => {
