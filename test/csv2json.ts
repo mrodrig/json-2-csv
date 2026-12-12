@@ -344,6 +344,13 @@ export function runTests() {
                 assert.deepEqual(json, jsonTestData.firstColumnWrapCRLF);
             });
 
+            it('should handle an opening wrap delimiter in the first field after an eol delimiter', () => {
+                const json = csv2json('a,b\r\n",x",y', {
+                    delimiter: { eol: '\r\n' }
+                });
+                assert.deepEqual(json, [{ a: ',x', b: 'y' }]);
+            });
+
             it('should strip the excel byte order mark character, if specified, and convert to json', () => {
                 const json = csv2json(csvTestData.excelBOM, {
                     excelBOM: true
