@@ -40,8 +40,8 @@
         "cli"
     ],
     "dependencies": {
-        "deeks": "3.2.1",
-        "doc-path": "4.1.4"
+        "deeks": "3.2.2",
+        "doc-path": "4.1.5"
     },
     "devDependencies": {
         "@eslint/eslintrc": "3.3.7",
