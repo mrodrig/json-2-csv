@@ -182,7 +182,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 if (utils.getNCharacters(csv, index + 1, eolDelimiterLength) === options.delimiter.eol) {
                     index += options.delimiter.eol.length + 1; // Skip past EOL
                 }
-            } else if (charBefore === options.delimiter.field && character === options.delimiter.wrap && charAfter === options.delimiter.eol) {
+            } else if (charBefore === options.delimiter.field && character === options.delimiter.wrap &&
+                utils.getNCharacters(csv, index + 1, eolDelimiterLength) === options.delimiter.eol) {
                 // We reached the start of a wrapped new field that begins with an EOL delimiter
 
                 // Retrieve the remaining value and add it to the split line list of values
