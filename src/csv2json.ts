@@ -6,7 +6,8 @@ import type { Csv2JsonParams, FullCsv2JsonOptions, HeaderField } from './types';
 import * as utils from './utils';
 
 export const Csv2Json = function (options: FullCsv2JsonOptions) {
-    const escapedWrapDelimiterRegex = new RegExp(options.delimiter.wrap + options.delimiter.wrap, 'g'),
+    const escapedWrapDelimiter = options.delimiter.wrap + options.delimiter.wrap,
+        unescapedWrapDelimiter = () => options.delimiter.wrap,
         excelBOMRegex = new RegExp('^' + excelBOM),
         valueParserFn = options.parseValue && typeof options.parseValue === 'function' ? options.parseValue : JSON.parse;
 
@@ -14,7 +15,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
      * Trims the header key, if specified by the user via the provided options
      */
     function processHeaderKey(headerKey: string) {
-        headerKey = removeWrapDelimitersFromValue(headerKey);
+        const unwrapped = removeWrapDelimitersFromValue(headerKey);
+        headerKey = !options.headerFields && unwrapped !== headerKey ? unescapeWrapDelimiterInField(unwrapped) : unwrapped;
         if (options.trimHeaderFields) {
             return headerKey.split('.')
                 .map((component) => component.trim())
@@ -130,9 +132,10 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             } else if (index === lastCharacterIndex && character === options.delimiter.field) {
                 // If we reach the end of the CSV and the current character is a field delimiter
 
-                // Parse the previously seen value and add it to the line
-                const parsedValue = csv.substring(stateVariables.startIndex, index);
-                splitLine.push(parsedValue);
+                // A wrapped value was already added when its closing delimiter was parsed.
+                if (stateVariables.startIndex <= index) {
+                    splitLine.push(csv.substring(stateVariables.startIndex, index));
+                }
 
                 // Then add an empty string to the line since the last character being a field delimiter indicates an empty field
                 splitLine.push('');
@@ -164,7 +167,7 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
 
                 // If the next character(s) are an EOL delimiter, then skip them so we don't parse what we've seen as another value
                 if (utils.getNCharacters(csv, index + 1, eolDelimiterLength) === options.delimiter.eol) {
-                    index += options.delimiter.eol.length + 1; // Skip past EOL
+                    index += eolDelimiterLength; // The loop increment moves past the last EOL character.
                 }
             } else if (charBefore === options.delimiter.field && character === options.delimiter.wrap && charAfter === options.delimiter.eol) {
                 // We reached the start of a wrapped new field that begins with an EOL delimiter
@@ -184,12 +187,11 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 stateVariables.insideWrapDelimiter = false;
                 stateVariables.parsingValue = false;
                 // Next iteration will substring, add the value to the line, and push the line onto the array of lines
-            } else if (character === options.delimiter.wrap && (index === 0 || utils.getNCharacters(csv, index - eolDelimiterLength, eolDelimiterLength) === options.delimiter.eol && !stateVariables.insideWrapDelimiter)) {
-                // If the line starts with a wrap delimiter (ie. "*)
+            } else if (character === options.delimiter.wrap && index === stateVariables.startIndex) {
+                // An opening wrap may itself be followed by a field delimiter.
 
                 stateVariables.insideWrapDelimiter = true;
                 stateVariables.parsingValue = true;
-                stateVariables.startIndex = index;
             } else if (character === options.delimiter.wrap && charAfter === options.delimiter.field && stateVariables.insideWrapDelimiter) {
                 // If we reached a wrap delimiter with a field delimiter after it (ie. *",)
 
@@ -330,7 +332,7 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
      * This is done in order to parse RFC 4180 compliant CSV back to JSON
      */
     function unescapeWrapDelimiterInField(fieldValue: string) {
-        return fieldValue.replace(escapedWrapDelimiterRegex, options.delimiter.wrap);
+        return fieldValue.replaceAll(escapedWrapDelimiter, unescapedWrapDelimiter);
     }
 
     /**
