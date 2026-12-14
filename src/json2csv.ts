@@ -120,10 +120,19 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
      */
     function trimHeaderFields(params: Json2CsvParams) {
         if (options.trimHeaderFields) {
-            params.headerFields = params.headerFields.map((field) => field.split('.')
-                .map((component) => component.trim())
-                .join('.')
-            );
+            const titled = params.titledHeaderFields;
+
+            params.headerFields = params.headerFields.map((field, index) => {
+                // Custom titles were already resolved and wrapped from their raw key, so
+                //   they are left alone - the key-path trimming below is meant for raw keys
+                if (titled?.[index]) {
+                    return field;
+                }
+
+                return field.split('.')
+                    .map((component) => component.trim())
+                    .join('.');
+            });
         }
         return params;
     }

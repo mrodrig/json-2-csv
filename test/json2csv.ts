@@ -738,6 +738,26 @@ export function runTests() {
                 assert.equal(csv, '"name"\n"1"');
             });
 
+            // Regression tests for review feedback on PR #299: custom titles must not be
+            //   split by the key-path trimming that trimHeaderFields applies to raw keys.
+            it('should not trim a custom title from fieldTitleMap dot by dot when trimHeaderFields is specified', () => {
+                const csv = json2csv([{ price: 5 }], {
+                    fieldTitleMap: { price: 'U.S. Dollars' },
+                    trimHeaderFields: true
+                });
+
+                assert.equal(csv, 'U.S. Dollars\n5');
+            });
+
+            it('should not trim a custom title from keys dot by dot when trimHeaderFields is specified', () => {
+                const csv = json2csv([{ price: 5, qty: 2 }], {
+                    keys: [{ field: 'price', title: 'U.S. Dollars' }, 'qty'],
+                    trimHeaderFields: true
+                });
+
+                assert.equal(csv, 'U.S. Dollars,qty\n5,2');
+            });
+
             // Test cases for https://github.com/mrodrig/json-2-csv/issues/209
             it('should left trim equals (=) if preventCsvInjection is specified', () => {
                 const csv = json2csv([{ name: '=Bob' }], {
