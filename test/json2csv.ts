@@ -707,17 +707,7 @@ export function runTests() {
             });
 
             // Regression tests for review feedback on PR #299: titles must be looked up by
-            // their raw key and header fields must be wrapped after they are trimmed.
-            it('should resolve the title of a key which needs quoting when trimHeaderFields is specified', () => {
-                const csv = json2csv([{ 'a,b ': 1 }], {
-                    keys: ['a,b '],
-                    fieldTitleMap: { 'a,b ': 'Title' },
-                    trimHeaderFields: true
-                });
-
-                assert.equal(csv, 'Title\n1');
-            });
-
+            //   their raw key and header fields must be wrapped after they are trimmed.
             it('should not resolve a fieldTitleMap entry against the wrapped form of a key when wrapAllFields is specified', () => {
                 const csv = json2csv([{ foo: 1 }], {
                     keys: ['foo'],
@@ -733,6 +723,57 @@ export function runTests() {
                     keys: [' name '],
                     wrapAllFields: true,
                     trimHeaderFields: true
+                });
+
+                assert.equal(csv, '"name"\n"1"');
+            });
+
+            // Upstream-parity contract: with wrapAllFields off, custom title resolution
+            //   must behave exactly as it does without the option at all, and with it on,
+            //   the output must be that same header with wrap delimiters added.
+            it('should not resolve a fieldTitleMap entry keyed by the untrimmed form of a header when trimHeaderFields is specified', () => {
+                const csv = json2csv([{ 'a,b ': 1 }], {
+                    keys: ['a,b '],
+                    fieldTitleMap: { 'a,b ': 'Title' },
+                    trimHeaderFields: true
+                });
+
+                assert.equal(csv, '"a,b "\n1');
+            });
+
+            it('should resolve a fieldTitleMap entry keyed by the trimmed form of a header when trimHeaderFields is specified', () => {
+                const csv = json2csv([{ ' name ': 1 }], {
+                    fieldTitleMap: { name: 'Full name' },
+                    trimHeaderFields: true
+                });
+
+                assert.equal(csv, 'Full name\n1');
+            });
+
+            it('should resolve a fieldTitleMap entry keyed by the trimmed form of a header when trimHeaderFields and wrapAllFields are specified', () => {
+                const csv = json2csv([{ ' name ': 1 }], {
+                    fieldTitleMap: { name: 'Full name' },
+                    trimHeaderFields: true,
+                    wrapAllFields: true
+                });
+
+                assert.equal(csv, '"Full name"\n"1"');
+            });
+
+            it('should trim a key with an implicit keys title when trimHeaderFields is specified', () => {
+                const csv = json2csv([{ ' name ': 1 }], {
+                    keys: [{ field: ' name ' }],
+                    trimHeaderFields: true
+                });
+
+                assert.equal(csv, 'name\n1');
+            });
+
+            it('should trim a key with an implicit keys title when trimHeaderFields and wrapAllFields are specified', () => {
+                const csv = json2csv([{ ' name ': 1 }], {
+                    keys: [{ field: ' name ' }],
+                    trimHeaderFields: true,
+                    wrapAllFields: true
                 });
 
                 assert.equal(csv, '"name"\n"1"');

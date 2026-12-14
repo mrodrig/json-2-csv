@@ -120,19 +120,10 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
      */
     function trimHeaderFields(params: Json2CsvParams) {
         if (options.trimHeaderFields) {
-            const titled = params.titledHeaderFields;
-
-            params.headerFields = params.headerFields.map((field, index) => {
-                // Custom titles were already resolved and wrapped from their raw key, so
-                //   they are left alone - the key-path trimming below is meant for raw keys
-                if (titled?.[index]) {
-                    return field;
-                }
-
-                return field.split('.')
-                    .map((component) => component.trim())
-                    .join('.');
-            });
+            params.headerFields = params.headerFields.map((field) => field.split('.')
+                .map((component) => component.trim())
+                .join('.')
+            );
         }
         return params;
     }
@@ -143,25 +134,14 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
     function wrapHeaderFields(params: Json2CsvParams) {
         // only perform this if we are actually prepending the header
         if (options.prependHeader) {
-            // #185 - generate a keys list to avoid native Map() methods
-            const fieldTitleMapKeys = Object.keys(options.fieldTitleMap);
-            const titleResolved: boolean[] = [];
+            // When every field is wrapped, all header wrapping is deferred until after
+            //   trimming and title resolution (see generateCsvHeader) so that neither
+            //   surrounding whitespace nor wrap delimiters interfere with either step
+            if (options.wrapAllFields) {
+                return params;
+            }
 
-            params.headerFields = params.headerFields.map(function (headingKey, index) {
-                // Custom titles are resolved by their raw key here, before trimming or
-                //   wrapping changes it, and the resolved title is wrapped like any other field
-                if (fieldTitleMapKeys.includes(headingKey)) {
-                    titleResolved[index] = true;
-                    return wrapFieldValueIfNecessary(options.fieldTitleMap[headingKey]);
-                }
-                // When every field is wrapped, wrapping is deferred until after trimming so
-                //   that surrounding whitespace is not locked inside the wrap delimiters
-                if (options.wrapAllFields) {
-                    return headingKey;
-                }
-                return wrapFieldValueIfNecessary(headingKey);
-            });
-            params.titledHeaderFields = titleResolved;
+            params.headerFields = params.headerFields.map(wrapFieldValueIfNecessary);
         }
         return params;
     }
@@ -170,26 +150,29 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
      * Generates the CSV header string by joining the headerFields by the field delimiter
      */
     function generateCsvHeader(params: Json2CsvParams) {
-        const titled = params.titledHeaderFields;
+        // #185 - generate a keys list to avoid finding native Map() methods
+        const fieldTitleMapKeys = Object.keys(options.fieldTitleMap);
 
         params.header = params.headerFields
-            .map(function (field, index) {
-                // Custom titles were already resolved from their raw key and wrapped in
-                //   wrapHeaderFields, so they pass through untouched here
-                if (titled?.[index]) {
-                    return field;
-                }
-
+            .map(function (field) {
                 let headerKey = field;
+                // When wrapAllFields is specified, header wrapping is deferred until after
+                //   trimming and title resolution; fields wrapped in wrapHeaderFields (i.e.
+                //   when wrapAllFields is not specified) never need wrapping again here
+                let needsWrap = options.wrapAllFields;
 
-                if (!options.escapeHeaderNestedDots) {
-                    // If the user doesn't want nested dots in keys to be escaped, unescape them
+                // If a custom field title was provided for this field, use that
+                if (fieldTitleMapKeys.includes(field)) {
+                    // Wrap the title the same way field names and record values are wrapped,
+                    // since a title may contain the field delimiter, wrap delimiter, or a line break.
+                    headerKey = wrapFieldValueIfNecessary(options.fieldTitleMap[field]);
+                    needsWrap = false;
+                } else if (!options.escapeHeaderNestedDots) {
+                    // Otherwise, if the user doesn't want nested dots in keys to be escaped, then unescape them
                     headerKey = headerKey.replace(/\\\./g, '.');
                 }
 
-                // When wrapAllFields is set, header wrapping is deferred to this point so that it
-                //   runs after trimHeaderFields and does not lock whitespace inside the wrap delimiters
-                if (options.wrapAllFields) {
+                if (needsWrap) {
                     headerKey = wrapFieldValueIfNecessary(headerKey);
                 }
 

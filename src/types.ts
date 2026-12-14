@@ -214,7 +214,6 @@ export interface Json2CsvParams {
   header: string;
   records: object[];
   recordString: string;
-  titledHeaderFields?: boolean[];
 }
 
 export interface Csv2JsonParams {
