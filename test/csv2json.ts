@@ -309,6 +309,12 @@ export function runTests() {
                 assert.deepEqual(json, [{ a: { b: { c: 1 } } }]);
             });
 
+            it('should still expand dots in the header fields when expandNestedPaths is explicitly undefined', () => {
+                const json = csv2json('a.b.c\n1', { expandNestedPaths: undefined });
+
+                assert.deepEqual(json, [{ a: { b: { c: 1 } } }]);
+            });
+
             it('should use the provided field delimiter and still convert to json', () => {
                 const testFieldDelimiter = '/',
                     replacementRegex = new RegExp(options.delimiter.field, 'g'),

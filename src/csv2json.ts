@@ -302,7 +302,7 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             // When expandNestedPaths is disabled, use the header field as a literal key so that
             //   '.' characters within it are not treated as nested path separators
             //   (see https://github.com/mrodrig/json-2-csv/issues/282)
-            if (!options.expandNestedPaths) {
+            if (options.expandNestedPaths === false) {
                 if (!headerField.value) {
                     // Match the setPath behavior for empty key paths - skip the field entirely
                     return document;
