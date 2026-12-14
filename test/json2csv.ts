@@ -688,6 +688,24 @@ export function runTests() {
                 assert.deepEqual(csv2json(csv), records);
             });
 
+            it('should wrap the resolved title rather than the raw key when wrapAllFields and keys with titles are specified', () => {
+                const csv = json2csv([{ price: 5, qty: 2 }], {
+                    keys: [{ field: 'price', title: 'Price, USD' }, 'qty'],
+                    wrapAllFields: true
+                });
+
+                assert.equal(csv, '"Price, USD","qty"\n"5","2"');
+            });
+
+            it('should wrap the resolved title from fieldTitleMap when wrapAllFields is specified', () => {
+                const csv = json2csv([{ price: 5 }], {
+                    fieldTitleMap: { price: 'Price, USD' },
+                    wrapAllFields: true
+                });
+
+                assert.equal(csv, '"Price, USD"\n"5"');
+            });
+
             // Test cases for https://github.com/mrodrig/json-2-csv/issues/209
             it('should left trim equals (=) if preventCsvInjection is specified', () => {
                 const csv = json2csv([{ name: '=Bob' }], {

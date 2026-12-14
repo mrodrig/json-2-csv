@@ -134,7 +134,15 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
     function wrapHeaderFields(params: Json2CsvParams) {
         // only perform this if we are actually prepending the header
         if (options.prependHeader) {
+            // #185 - generate a keys list to avoid native Map() methods
+            const fieldTitleMapKeys = Object.keys(options.fieldTitleMap);
+
             params.headerFields = params.headerFields.map(function (headingKey) {
+                // Keys with custom titles are left raw here so that generateCsvHeader can
+                //   resolve the title before wrapping it, instead of wrapping the raw key
+                if (fieldTitleMapKeys.includes(headingKey)) {
+                    return headingKey;
+                }
                 return wrapFieldValueIfNecessary(headingKey);
             });
         }
