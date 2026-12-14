@@ -16,6 +16,11 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
     function processHeaderKey(headerKey: string) {
         headerKey = removeWrapDelimitersFromValue(headerKey);
         if (options.trimHeaderFields) {
+            // In literal mode, dots are part of the key rather than path separators,
+            //   so trimming each component would merge distinct headers into one key
+            if (options.expandNestedPaths === false) {
+                return headerKey.trim();
+            }
             return headerKey.split('.')
                 .map((component) => component.trim())
                 .join('.');

@@ -315,6 +315,37 @@ export function runTests() {
                 assert.deepEqual(json, [{ a: { b: { c: 1 } } }]);
             });
 
+            // Regression tests for review feedback on PR #300: trimming each
+            //   dot-separated component would fold distinct literal keys such as
+            //   'a . b' and 'a.b' into the same key and silently drop a value.
+            it('should not collapse distinct literal header fields when expandNestedPaths is disabled and trimHeaderFields is specified', () => {
+                const json = csv2json('a . b,a.b\n1,2', {
+                    expandNestedPaths: false,
+                    trimHeaderFields: true
+                });
+
+                assert.deepEqual(json, [{ 'a . b': 1, 'a.b': 2 }]);
+            });
+
+            it('should not collapse distinct provided header fields when expandNestedPaths is disabled and trimHeaderFields is specified', () => {
+                const json = csv2json('1,2', {
+                    headerFields: ['a . b', 'a.b'],
+                    expandNestedPaths: false,
+                    trimHeaderFields: true
+                });
+
+                assert.deepEqual(json, [{ 'a . b': 1, 'a.b': 2 }]);
+            });
+
+            it('should still trim the edges of literal header fields when expandNestedPaths is disabled and trimHeaderFields is specified', () => {
+                const json = csv2json(' a.b , c \n1,2', {
+                    expandNestedPaths: false,
+                    trimHeaderFields: true
+                });
+
+                assert.deepEqual(json, [{ 'a.b': 1, c: 2 }]);
+            });
+
             it('should use the provided field delimiter and still convert to json', () => {
                 const testFieldDelimiter = '/',
                     replacementRegex = new RegExp(options.delimiter.field, 'g'),
