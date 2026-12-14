@@ -136,15 +136,23 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         if (options.prependHeader) {
             // #185 - generate a keys list to avoid native Map() methods
             const fieldTitleMapKeys = Object.keys(options.fieldTitleMap);
+            const titleResolved: boolean[] = [];
 
-            params.headerFields = params.headerFields.map(function (headingKey) {
-                // Keys with custom titles are left raw here so that generateCsvHeader can
-                //   resolve the title before wrapping it, instead of wrapping the raw key
+            params.headerFields = params.headerFields.map(function (headingKey, index) {
+                // Custom titles are resolved by their raw key here, before trimming or
+                //   wrapping changes it, and the resolved title is wrapped like any other field
                 if (fieldTitleMapKeys.includes(headingKey)) {
+                    titleResolved[index] = true;
+                    return wrapFieldValueIfNecessary(options.fieldTitleMap[headingKey]);
+                }
+                // When every field is wrapped, wrapping is deferred until after trimming so
+                //   that surrounding whitespace is not locked inside the wrap delimiters
+                if (options.wrapAllFields) {
                     return headingKey;
                 }
                 return wrapFieldValueIfNecessary(headingKey);
             });
+            params.titledHeaderFields = titleResolved;
         }
         return params;
     }
@@ -153,21 +161,27 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
      * Generates the CSV header string by joining the headerFields by the field delimiter
      */
     function generateCsvHeader(params: Json2CsvParams) {
-        // #185 - generate a keys list to avoid finding native Map() methods
-        const fieldTitleMapKeys = Object.keys(options.fieldTitleMap);
+        const titled = params.titledHeaderFields;
 
         params.header = params.headerFields
-            .map(function (field) {
+            .map(function (field, index) {
+                // Custom titles were already resolved from their raw key and wrapped in
+                //   wrapHeaderFields, so they pass through untouched here
+                if (titled?.[index]) {
+                    return field;
+                }
+
                 let headerKey = field;
 
-                // If a custom field title was provided for this field, use that
-                if (fieldTitleMapKeys.includes(field)) {
-                    // Wrap the title the same way field names and record values are wrapped,
-                    // since a title may contain the field delimiter, wrap delimiter, or a line break.
-                    headerKey = wrapFieldValueIfNecessary(options.fieldTitleMap[field]);
-                } else if (!options.escapeHeaderNestedDots) {
-                    // Otherwise, if the user doesn't want nested dots in keys to be escaped, then unescape them
+                if (!options.escapeHeaderNestedDots) {
+                    // If the user doesn't want nested dots in keys to be escaped, unescape them
                     headerKey = headerKey.replace(/\\\./g, '.');
+                }
+
+                // When wrapAllFields is set, header wrapping is deferred to this point so that it
+                //   runs after trimHeaderFields and does not lock whitespace inside the wrap delimiters
+                if (options.wrapAllFields) {
+                    headerKey = wrapFieldValueIfNecessary(headerKey);
                 }
 
                 return headerKey;

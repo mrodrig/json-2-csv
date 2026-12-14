@@ -706,6 +706,38 @@ export function runTests() {
                 assert.equal(csv, '"Price, USD"\n"5"');
             });
 
+            // Regression tests for review feedback on PR #299: titles must be looked up by
+            // their raw key and header fields must be wrapped after they are trimmed.
+            it('should resolve the title of a key which needs quoting when trimHeaderFields is specified', () => {
+                const csv = json2csv([{ 'a,b ': 1 }], {
+                    keys: ['a,b '],
+                    fieldTitleMap: { 'a,b ': 'Title' },
+                    trimHeaderFields: true
+                });
+
+                assert.equal(csv, 'Title\n1');
+            });
+
+            it('should not resolve a fieldTitleMap entry against the wrapped form of a key when wrapAllFields is specified', () => {
+                const csv = json2csv([{ foo: 1 }], {
+                    keys: ['foo'],
+                    fieldTitleMap: { '"foo"': 'Bar' },
+                    wrapAllFields: true
+                });
+
+                assert.equal(csv, '"foo"\n"1"');
+            });
+
+            it('should trim header fields before wrapping them when wrapAllFields is specified', () => {
+                const csv = json2csv([{ ' name ': 1 }], {
+                    keys: [' name '],
+                    wrapAllFields: true,
+                    trimHeaderFields: true
+                });
+
+                assert.equal(csv, '"name"\n"1"');
+            });
+
             // Test cases for https://github.com/mrodrig/json-2-csv/issues/209
             it('should left trim equals (=) if preventCsvInjection is specified', () => {
                 const csv = json2csv([{ name: '=Bob' }], {
