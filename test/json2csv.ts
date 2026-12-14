@@ -779,6 +779,31 @@ export function runTests() {
                 assert.equal(csv, '"name"\n"1"');
             });
 
+            // Regression tests for review feedback on PR #299: with wrapAllFields deferring
+            //   header wrapping, an omitted title must not register the key as its own
+            //   custom title, otherwise dot unescaping is skipped for keys-as-objects.
+            it('should unescape dots in an untitled keys object entry the same way as for a string key when wrapAllFields and escapeHeaderNestedDots false are specified', () => {
+                const key = 'a\\.b, c';
+                const csv = json2csv([{ [key]: 1 }], {
+                    keys: [{ field: key }],
+                    wrapAllFields: true,
+                    escapeHeaderNestedDots: false
+                });
+
+                assert.equal(csv, '"a.b, c"\n"1"');
+            });
+
+            it('should still wrap an explicit title when wrapAllFields and escapeHeaderNestedDots false are specified', () => {
+                const key = 'a\\.b, c';
+                const csv = json2csv([{ [key]: 1 }], {
+                    keys: [{ field: key, title: 'Total, EUR' }],
+                    wrapAllFields: true,
+                    escapeHeaderNestedDots: false
+                });
+
+                assert.equal(csv, '"Total, EUR"\n"1"');
+            });
+
             // Regression tests for review feedback on PR #299: custom titles must not be
             //   split by the key-path trimming that trimHeaderFields applies to raw keys.
             it('should not trim a custom title from fieldTitleMap dot by dot when trimHeaderFields is specified', () => {

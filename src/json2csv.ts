@@ -187,7 +187,13 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
 
         return options.keys.map((key) => {
             if (typeof key === 'object' && 'field' in key) {
-                options.fieldTitleMap[key.field] = key.title ?? key.field;
+                // An omitted title means no custom title was provided. When wrapAllFields
+                //   defers header wrapping, registering the field as its own title would
+                //   short-circuit the dot unescaping in generateCsvHeader (the unwrapped
+                //   key now matches its own entry), so only explicit titles are registered
+                if (key.title !== undefined || !options.wrapAllFields) {
+                    options.fieldTitleMap[key.field] = key.title ?? key.field;
+                }
                 return key.field;
             }
             return key;
