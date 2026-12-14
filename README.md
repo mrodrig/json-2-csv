@@ -197,6 +197,8 @@ Returns the CSV `string` or rejects with an `Error` if there was an issue.
     * Note: If selected, values will be converted using `toLocaleString()` rather than `toString()`
   * `wrapBooleans` - Boolean - Should boolean values be wrapped in wrap delimiters to prevent Excel from converting them to Excel's TRUE/FALSE Boolean values.
     * Default: `false`
+  * `wrapAllFields` - Boolean - Should all field values and header fields be wrapped in the wrap delimiter, regardless of whether the RFC 4180 rules require it. Useful when downstream consumers (e.g. Excel with a non-comma field delimiter) expect every field to be quoted.
+    * Default: `false`
   * `preventCsvInjection` - Boolean - Should CSV injection be prevented by left trimming these characters, including when they appear after leading spaces: Equals (=), Plus (+), Minus (-), At (@), Tab (0x09), Carriage return (0x0D).
     * Default: `false`
 

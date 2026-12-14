@@ -40,6 +40,7 @@ export const defaultJson2CsvOptions: DefaultJson2CsvOptions = {
     useDateIso8601Format: false,
     useLocaleFormat: false,
     wrapBooleans: false,
+    wrapAllFields: false,
     fieldTitleMap: Object.create({}),
 };
 

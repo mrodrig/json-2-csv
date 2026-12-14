@@ -2,7 +2,7 @@
 'use strict';
 
 import assert from 'assert';
-import { json2csv } from '../src/converter';
+import { csv2json, json2csv } from '../src/converter';
 import * as constants from '../src/constants';
 import * as utils from '../src/utils';
 import testJsonFiles from './config/testJsonFilesList';
@@ -658,6 +658,34 @@ export function runTests() {
                     .replace(/true/g, '"true"');
 
                 assert.equal(csv, expectedCsv);
+            });
+
+            // Test cases for https://github.com/mrodrig/json-2-csv/issues/281
+            // and https://github.com/mrodrig/json-2-csv/issues/276
+            it('should wrap all field values and headers in wrap delimiters when wrapAllFields is specified', () => {
+                const csv = json2csv([
+                    { 'name_one': 'Lorem', 'name_two': 'Ipsum', 'name_three': 'Hello', 'name_four': 'World', 'empty_field': '' }
+                ], {
+                    wrapAllFields: true,
+                    delimiter: { field: ';', wrap: '"', eol: '\n' }
+                });
+
+                assert.equal(csv, '"name_one";"name_two";"name_three";"name_four";"empty_field"\n' +
+                    '"Lorem";"Ipsum";"Hello";"World";""');
+            });
+
+            it('should still escape embedded wrap delimiters when wrapAllFields is specified', () => {
+                const csv = json2csv([{ quote: 'He said "hi"', plain: 'no special chars' }], {
+                    wrapAllFields: true
+                });
+
+                assert.equal(csv, '"quote","plain"\n"He said ""hi""","no special chars"');
+            });
+
+            it('should round-trip wrapped output back to the original json when wrapAllFields is specified', () => {
+                const records = [{ a: 'x,y', b: 'has "quotes"', c: 'multi\nline', d: 'plain' }];
+                const csv = json2csv(records, { wrapAllFields: true });
+                assert.deepEqual(csv2json(csv), records);
             });
 
             // Test cases for https://github.com/mrodrig/json-2-csv/issues/209
