@@ -299,6 +299,26 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             // If there is a value at the key's index in the line, set the value; otherwise null
             const value = retrieveRecordValueFromLine(headerField, line);
 
+            // When expandNestedPaths is disabled, use the header field as a literal key so that
+            //   '.' characters within it are not treated as nested path separators
+            //   (see https://github.com/mrodrig/json-2-csv/issues/282)
+            if (!options.expandNestedPaths) {
+                if (!headerField.value) {
+                    // Match the setPath behavior for empty key paths - skip the field entirely
+                    return document;
+                }
+
+                // Use defineProperty rather than assignment so that header values such as
+                //   '__proto__' become plain own keys instead of triggering prototype mutation
+                Object.defineProperty(document, headerField.value, {
+                    configurable: true,
+                    enumerable: true,
+                    value,
+                    writable: true
+                });
+                return document;
+            }
+
             try {
                 // Otherwise add the key and value to the document
                 return setPath(document, headerField.value, value);

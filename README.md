@@ -216,6 +216,8 @@ Returns the JSON object array (`object[]`) or rejects with an `Error` if there w
       * Default: `\n`
   * `excelBOM` - Boolean - Does the CSV contain a unicode character prepended in order to allow Excel to open a UTF-8 encoded file with non-ASCII characters present?
     * Default: `false`
+  * `expandNestedPaths` - Boolean - Should `.` characters in the header fields be treated as nested path separators, expanding them into nested objects (ie. header field `info.name` becomes `{info: {name: ...}}`)? When `false`, header fields are used as literal keys instead.
+    * Default: `true`
   * `headerFields` - Array - Specify the field names (as strings) in place of a header line in the CSV itself.
     * Default: Parses the header fields directly from the CSV string
     * If you want to generate a nested object (ie. `{info : {name: 'Mike'}}`), then use `.` characters in the string to denote a nested field, like ['info.name']

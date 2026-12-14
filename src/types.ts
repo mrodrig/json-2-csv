@@ -82,6 +82,15 @@ export interface Csv2JsonOptions extends Omit<SharedConverterOptions, 'keys'> {
   headerFields?: string[];
 
   /**
+   * Should `.` characters in the header fields be treated as nested path
+   * separators, expanding them into nested objects (ie. header field
+   * 'info.name' becomes {info: {name: ...}})?
+   * When `false`, header fields are used as literal keys instead.
+   * @default true
+   */
+  expandNestedPaths?: boolean;
+
+  /**
    * Specify how String representations of field values should be parsed when converting back to JSON. This function is provided a single String and can return any value.
    */
   parseValue?: (fieldValue: string) => unknown;
