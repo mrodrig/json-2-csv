@@ -2,7 +2,7 @@
 'use strict';
 
 import assert from 'assert';
-import { csv2json } from '../src/converter';
+import { csv2json, json2csv } from '../src/converter';
 import * as constants from '../src/constants';
 import * as utils from '../src/utils';
 import testJsonFiles from './config/testJsonFilesList';
@@ -86,6 +86,11 @@ export function runTests() {
                 assert.deepEqual(json, jsonTestData.quotesHeader);
             });
 
+            it('should unescape doubled quotes in a wrapped header', () => {
+                const json = csv2json('"say ""hi"""\nx');
+                assert.deepEqual(json, [{ 'say "hi"': 'x' }]);
+            });
+
             it('should convert csv containing quotes and commas to json', () => {
                 const json = csv2json(csvTestData.quotesAndCommas);
                 assert.deepEqual(json, jsonTestData.quotesAndCommas);
@@ -157,6 +162,21 @@ export function runTests() {
             it('should properly convert two empty field values if they occur at the end of the csv with no EOL at the end', () => {
                 const json = csv2json(csvTestData.emptyLastFieldValueNoEol);
                 assert.deepEqual(json, jsonTestData.emptyLastFieldValueNoEol);
+            });
+
+            it('should preserve a wrapped field followed by an empty final field at EOF', () => {
+                const json = csv2json('a,b,c\nx,",",');
+                assert.deepEqual(json, [{ a: 'x', b: ',', c: '' }]);
+            });
+
+            it('should round-trip a wrapped first field followed by an empty final field', () => {
+                const records = [{ b: ',', c: '' }];
+                assert.deepEqual(csv2json(json2csv(records)), records);
+            });
+
+            it('should preserve a final wrapped newline after a wrapped empty field', () => {
+                const json = csv2json('h0,h1,h2\n",","","\n"');
+                assert.deepEqual(json, [{ h0: ',', h1: '', h2: '\n' }]);
             });
 
             // Test case for #184
@@ -304,6 +324,27 @@ export function runTests() {
                 assert.deepEqual(json, jsonTestData.comma);
             });
 
+            it('should round-trip escaped headers and a trailing empty field with custom delimiters', () => {
+                const records = [{ 'say \'hi\'': ';', c: '' }],
+                    delimiter = { field: ';', wrap: '\'', eol: '\r\n' };
+                assert.deepEqual(csv2json(json2csv(records, { delimiter }), { delimiter }), records);
+            });
+
+            it('should preserve a selected header wrapped with a literal period', () => {
+                const json = csv2json('.abc.\nx', {
+                    delimiter: { wrap: '.' },
+                    keys: ['abc']
+                });
+                assert.deepEqual(json, [{ abc: 'x' }]);
+            });
+
+            it('should unescape literal dollar signs in headers and field values', () => {
+                const json = csv2json('$cost$$usd$\n$a$$b$$c$', {
+                    delimiter: { wrap: '$' }
+                });
+                assert.deepEqual(json, [{ 'cost$usd': 'a$b$c' }]);
+            });
+
             it('should use the provided end of line delimiter and still convert to json', () => {
                 const testEolDelimiter = '\r\n',
                     replacementRegex = new RegExp(options.delimiter.eol, 'g'),
@@ -342,6 +383,12 @@ export function runTests() {
                     trimFieldValues: true
                 });
                 assert.deepEqual(json, jsonTestData.trimmedFields);
+            });
+
+            it('should select the exact decoded header when quoted names differ by one quote', () => {
+                const csv = '"a""b","a""""b"\nx,y';
+                assert.deepEqual(csv2json(csv, { keys: ['a"b'] }), [{ 'a"b': 'x' }]);
+                assert.deepEqual(csv2json(csv, { keys: ['a""b'] }), [{ 'a""b': 'y' }]);
             });
 
             it('should use the provided keys and still convert to json', () => {
@@ -409,6 +456,13 @@ export function runTests() {
                     headerFields: ['category']
                 });
                 assert.deepEqual(json, expectedJson);
+            });
+
+            it('should process the closing wrap after an embedded CRLF before a field delimiter or EOF', () => {
+                const json = csv2json('a,b,c\r\n"x","\r\n",z\r\n"y","","\r\n"', {
+                    delimiter: { eol: '\r\n' }
+                });
+                assert.deepEqual(json, [{ a: 'x', b: '\r\n', c: 'z' }, { a: 'y', b: '', c: '\r\n' }]);
             });
 
             // Test case for issue #240
