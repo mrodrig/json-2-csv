@@ -2,7 +2,7 @@
 'use strict';
 
 import assert from 'assert';
-import { csv2json } from '../src/converter';
+import { csv2json, json2csv } from '../src/converter';
 import * as constants from '../src/constants';
 import * as utils from '../src/utils';
 import testJsonFiles from './config/testJsonFilesList';
@@ -355,6 +355,14 @@ export function runTests() {
                     delimiter: { eol: ';"' }
                 });
                 assert.deepEqual(json, [{ a: '', b: ';"' }]);
+            });
+
+            it('should preserve a record whose first quoted field begins with the configured eol delimiter', () => {
+                const input = [{ a: ';"x', b: 'y' }],
+                    options = { delimiter: { eol: ';"' } },
+                    csv = json2csv(input, options);
+
+                assert.deepEqual(csv2json(csv, options), input);
             });
 
             it('should preserve quoted values ending with a comma before a CRLF delimiter', () => {

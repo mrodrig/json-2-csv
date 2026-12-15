@@ -146,9 +146,10 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 splitLine.push('');
                 lines.push(splitLine);
             } else if ((index === lastCharacterIndex && stateVariables.startIndex <= index) || nextNChar === options.delimiter.eol &&
-                // if we aren't inside wrap delimiters or if we are but the character before was a wrap delimiter and we didn't just see two
+                // A match immediately after the opening wrap is field content, not a record break.
                 (!stateVariables.insideWrapDelimiter ||
-                    stateVariables.insideWrapDelimiter && charBefore === options.delimiter.wrap && !stateVariables.justParsedDoubleQuote)) {
+                    stateVariables.insideWrapDelimiter && charBefore === options.delimiter.wrap &&
+                    index !== stateVariables.startIndex + 1 && !stateVariables.justParsedDoubleQuote)) {
                 // Otherwise if we reached the end of the line or csv (and current character is not a field delimiter)
 
                 const toIndex = index !== lastCharacterIndex || nextNChar === options.delimiter.eol || charBefore === options.delimiter.wrap ? index : undefined;
