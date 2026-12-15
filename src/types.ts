@@ -97,6 +97,13 @@ export interface Csv2JsonOptions extends Omit<SharedConverterOptions, 'keys'> {
 }
   
 export interface Json2CsvOptions extends SharedConverterOptions {
+  /**
+   * Should all field values and header fields be wrapped in the wrap
+   * delimiter, regardless of whether the RFC 4180 rules require it?
+   * @default false
+   */
+  wrapAllFields?: boolean;
+
   /** Should array indexes be included in the generated keys?
    * @default false
    */

@@ -7,7 +7,11 @@ import * as utils from './utils';
 import type { DefaultJson2CsvOptions, Json2CsvParams } from './types';
 
 export const Json2Csv = function (options: DefaultJson2CsvOptions) {
-    const wrapDelimiterCheckRegex = new RegExp(options.delimiter.wrap, 'g'),
+    // The configured wrap delimiter is user input, so it must be escaped before being
+    //   compiled into a regex - otherwise metacharacters such as "$", "." or "+" would
+    //   be interpreted as pattern syntax (see
+    //   https://github.com/mrodrig/json-2-csv/pull/299#issuecomment-7720568412)
+    const wrapDelimiterCheckRegex = new RegExp(utils.escapeRegExp(options.delimiter.wrap), 'g'),
         crlfSearchRegex = /\r?\n|\r/,
         customValueParser = options.parseValue && typeof options.parseValue === 'function' ? options.parseValue : null,
         expandingWithoutUnwinding = options.expandArrayObjects && !options.unwindArrays,
@@ -134,9 +138,14 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
     function wrapHeaderFields(params: Json2CsvParams) {
         // only perform this if we are actually prepending the header
         if (options.prependHeader) {
-            params.headerFields = params.headerFields.map(function (headingKey) {
-                return wrapFieldValueIfNecessary(headingKey);
-            });
+            // When every field is wrapped, all header wrapping is deferred until after
+            //   trimming and title resolution (see generateCsvHeader) so that neither
+            //   surrounding whitespace nor wrap delimiters interfere with either step
+            if (options.wrapAllFields) {
+                return params;
+            }
+
+            params.headerFields = params.headerFields.map(wrapFieldValueIfNecessary);
         }
         return params;
     }
@@ -151,15 +160,24 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         params.header = params.headerFields
             .map(function (field) {
                 let headerKey = field;
+                // When wrapAllFields is specified, header wrapping is deferred until after
+                //   trimming and title resolution; fields wrapped in wrapHeaderFields (i.e.
+                //   when wrapAllFields is not specified) never need wrapping again here
+                let needsWrap = options.wrapAllFields;
 
                 // If a custom field title was provided for this field, use that
                 if (fieldTitleMapKeys.includes(field)) {
                     // Wrap the title the same way field names and record values are wrapped,
                     // since a title may contain the field delimiter, wrap delimiter, or a line break.
                     headerKey = wrapFieldValueIfNecessary(options.fieldTitleMap[field]);
+                    needsWrap = false;
                 } else if (!options.escapeHeaderNestedDots) {
                     // Otherwise, if the user doesn't want nested dots in keys to be escaped, then unescape them
                     headerKey = headerKey.replace(/\\\./g, '.');
+                }
+
+                if (needsWrap) {
+                    headerKey = wrapFieldValueIfNecessary(headerKey);
                 }
 
                 return headerKey;
@@ -173,7 +191,13 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
 
         return options.keys.map((key) => {
             if (typeof key === 'object' && 'field' in key) {
-                options.fieldTitleMap[key.field] = key.title ?? key.field;
+                // An omitted title means no custom title was provided. When wrapAllFields
+                //   defers header wrapping, registering the field as its own title would
+                //   short-circuit the dot unescaping in generateCsvHeader (the unwrapped
+                //   key now matches its own entry), so only explicit titles are registered
+                if (key.title !== undefined || !options.wrapAllFields) {
+                    options.fieldTitleMap[key.field] = key.title ?? key.field;
+                }
                 return key.field;
             }
             return key;
@@ -419,7 +443,8 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
     /**
      * Escapes quotation marks in the field value, if necessary, and appropriately
      * wraps the record field value if it contains a comma (field delimiter),
-     * quotation mark (wrap delimiter), or a line break (CRLF)
+     * quotation mark (wrap delimiter), or a line break (CRLF), or if the
+     * wrapAllFields option is enabled
      */
     function wrapFieldValueIfNecessary(fieldValue: string) {
         const wrapDelimiter = options.delimiter.wrap;
@@ -427,11 +452,16 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         // eg. includes quotation marks (default delimiter)
         if (fieldValue.includes(options.delimiter.wrap)) {
             // add an additional quotation mark before each quotation mark appearing in the field value
-            fieldValue = fieldValue.replace(wrapDelimiterCheckRegex, wrapDelimiter + wrapDelimiter);
+            //   (a function replacement is used so that "$" sequences in the wrap delimiter are
+            //   not interpreted as replacement patterns)
+            fieldValue = fieldValue.replace(wrapDelimiterCheckRegex, () => wrapDelimiter + wrapDelimiter);
         }
         // if the field contains a comma (field delimiter), quotation mark (wrap delimiter), line break, or CRLF
         //   then enclose it in quotation marks (wrap delimiter)
-        if (fieldValue.includes(options.delimiter.field) ||
+        // when wrapAllFields is specified, every field is wrapped, even the ones which do not strictly
+        //   require it per RFC 4180 (see https://github.com/mrodrig/json-2-csv/issues/281)
+        if (options.wrapAllFields ||
+            fieldValue.includes(options.delimiter.field) ||
             fieldValue.includes(options.delimiter.wrap) ||
             fieldValue.match(crlfSearchRegex) ||
             options.wrapBooleans && (fieldValue === 'true' || fieldValue === 'false')) {

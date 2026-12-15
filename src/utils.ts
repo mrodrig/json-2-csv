@@ -5,7 +5,16 @@ import { defaultJson2CsvOptions, defaultCsv2JsonOptions } from './constants';
 import type { Json2CsvOptions, Csv2JsonOptions, DefaultJson2CsvOptions, FullCsv2JsonOptions } from './types';
 
 const dateStringRegex = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}.\d{3}Z/,
-    MAX_ARRAY_LENGTH = 100000;
+    MAX_ARRAY_LENGTH = 100000,
+    regexMetacharacterRegex = /[.*+?^${}()|[\]\\]/g;
+
+/**
+ * Escapes regex metacharacters in the provided string so that it can be
+ * safely used as a literal pattern source for RegExp
+ */
+export function escapeRegExp(value: string): string {
+    return value.replace(regexMetacharacterRegex, '\\$&');
+}
 
 /**
  * Build the options to be passed to the appropriate function
