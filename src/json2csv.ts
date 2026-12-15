@@ -7,7 +7,11 @@ import * as utils from './utils';
 import type { DefaultJson2CsvOptions, Json2CsvParams } from './types';
 
 export const Json2Csv = function (options: DefaultJson2CsvOptions) {
-    const wrapDelimiterCheckRegex = new RegExp(options.delimiter.wrap, 'g'),
+    // The configured wrap delimiter is user input, so it must be escaped before being
+    //   compiled into a regex - otherwise metacharacters such as "$", "." or "+" would
+    //   be interpreted as pattern syntax (see
+    //   https://github.com/mrodrig/json-2-csv/pull/299#issuecomment-7720568412)
+    const wrapDelimiterCheckRegex = new RegExp(utils.escapeRegExp(options.delimiter.wrap), 'g'),
         crlfSearchRegex = /\r?\n|\r/,
         customValueParser = options.parseValue && typeof options.parseValue === 'function' ? options.parseValue : null,
         expandingWithoutUnwinding = options.expandArrayObjects && !options.unwindArrays,
@@ -448,7 +452,9 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         // eg. includes quotation marks (default delimiter)
         if (fieldValue.includes(options.delimiter.wrap)) {
             // add an additional quotation mark before each quotation mark appearing in the field value
-            fieldValue = fieldValue.replace(wrapDelimiterCheckRegex, wrapDelimiter + wrapDelimiter);
+            //   (a function replacement is used so that "$" sequences in the wrap delimiter are
+            //   not interpreted as replacement patterns)
+            fieldValue = fieldValue.replace(wrapDelimiterCheckRegex, () => wrapDelimiter + wrapDelimiter);
         }
         // if the field contains a comma (field delimiter), quotation mark (wrap delimiter), line break, or CRLF
         //   then enclose it in quotation marks (wrap delimiter)

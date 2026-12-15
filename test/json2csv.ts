@@ -804,6 +804,54 @@ export function runTests() {
                 assert.equal(csv, '"Total, EUR"\n"1"');
             });
 
+            // Regression tests for maintainer feedback on PR #299
+            //   (https://github.com/mrodrig/json-2-csv/pull/299#issuecomment-7720568412):
+            //   the configured wrap delimiter must be treated as a literal when checking for
+            //   and doubling embedded wrap delimiters, not as regex pattern syntax.
+            it('should double a "$" wrap delimiter appearing in field values when wrapAllFields is specified', () => {
+                const csv = json2csv([{ value: 'a$b' }], {
+                    wrapAllFields: true,
+                    delimiter: { wrap: '$' }
+                });
+
+                assert.equal(csv, '$value$\n$a$$b$');
+            });
+
+            it('should double a "." wrap delimiter appearing in field values when wrapAllFields is specified', () => {
+                const csv = json2csv([{ value: 'a.b' }], {
+                    wrapAllFields: true,
+                    delimiter: { wrap: '.' }
+                });
+
+                assert.equal(csv, '.value.\n.a..b.');
+            });
+
+            it('should not throw when the wrap delimiter is a regex metacharacter that cannot be compiled unescaped when wrapAllFields is specified', () => {
+                const csv = json2csv([{ value: 'a+b' }], {
+                    wrapAllFields: true,
+                    delimiter: { wrap: '+' }
+                });
+
+                assert.equal(csv, '+value+\n+a++b+');
+            });
+
+            it('should double "$" wrap delimiters in field values even when wrapAllFields is not specified', () => {
+                const csv = json2csv([{ value: 'a$b' }], {
+                    delimiter: { wrap: '$' }
+                });
+
+                assert.equal(csv, 'value\n$a$$b$');
+            });
+
+            it('should not interpret "$" sequences in the wrap delimiter as replacement patterns when wrapAllFields is specified', () => {
+                const csv = json2csv([{ value: 'x$&y' }], {
+                    wrapAllFields: true,
+                    delimiter: { wrap: '$&' }
+                });
+
+                assert.equal(csv, '$&value$&\n$&x$&$&y$&');
+            });
+
             // Regression tests for review feedback on PR #299: custom titles must not be
             //   split by the key-path trimming that trimHeaderFields applies to raw keys.
             it('should not trim a custom title from fieldTitleMap dot by dot when trimHeaderFields is specified', () => {
