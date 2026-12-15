@@ -409,6 +409,15 @@ export function runTests() {
                 assert.deepEqual(json, [{ 'cost$usd': 'a$b$c' }]);
             });
 
+            it('should round-trip wrapped fields with regex metacharacter delimiters', () => {
+                for (const wrap of ['$', '.', '+']) {
+                    const records = [{ value: `left${wrap}right` }],
+                        delimiter = { wrap };
+
+                    assert.deepEqual(csv2json(json2csv(records, { delimiter }), { delimiter }), records);
+                }
+            });
+
             it('should use the provided end of line delimiter and still convert to json', () => {
                 const testEolDelimiter = '\r\n',
                     replacementRegex = new RegExp(options.delimiter.eol, 'g'),
