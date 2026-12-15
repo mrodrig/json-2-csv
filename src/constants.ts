@@ -53,6 +53,7 @@ export const defaultCsv2JsonOptions: DefaultCsv2JsonOptions = {
     preventCsvInjection: false,
     trimFieldValues : false,
     trimHeaderFields: false,
+    expandNestedPaths: true,
 };
 
 export const excelBOM = '\ufeff';

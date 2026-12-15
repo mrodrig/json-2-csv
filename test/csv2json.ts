@@ -302,6 +302,70 @@ export function runTests() {
                 csvTestData = utils.deepCopy(testCsvFiles);
             });
 
+            // Test case for https://github.com/mrodrig/json-2-csv/issues/282
+            it('should leave dots in the header fields intact when expandNestedPaths is disabled', () => {
+                const csv = 'og (product.metafields.custom.og),Google: Custom Product (product.metafields.mm-google-shopping.custom_product)\nv1,v2';
+
+                const json = csv2json(csv, { expandNestedPaths: false });
+
+                assert.deepEqual(json, [{
+                    'og (product.metafields.custom.og)': 'v1',
+                    'Google: Custom Product (product.metafields.mm-google-shopping.custom_product)': 'v2'
+                }]);
+            });
+
+            it('should leave dots in the provided header fields intact when expandNestedPaths is disabled', () => {
+                const json = csv2json('v1,v2', {
+                    headerFields: ['a.b', 'c'],
+                    expandNestedPaths: false
+                });
+
+                assert.deepEqual(json, [{ 'a.b': 'v1', c: 'v2' }]);
+            });
+
+            it('should still expand dots in the header fields by default', () => {
+                const json = csv2json('a.b.c\n1');
+
+                assert.deepEqual(json, [{ a: { b: { c: 1 } } }]);
+            });
+
+            it('should still expand dots in the header fields when expandNestedPaths is explicitly undefined', () => {
+                const json = csv2json('a.b.c\n1', { expandNestedPaths: undefined });
+
+                assert.deepEqual(json, [{ a: { b: { c: 1 } } }]);
+            });
+
+            // Regression tests for review feedback on PR #300: trimming each
+            //   dot-separated component would fold distinct literal keys such as
+            //   'a . b' and 'a.b' into the same key and silently drop a value.
+            it('should not collapse distinct literal header fields when expandNestedPaths is disabled and trimHeaderFields is specified', () => {
+                const json = csv2json('a . b,a.b\n1,2', {
+                    expandNestedPaths: false,
+                    trimHeaderFields: true
+                });
+
+                assert.deepEqual(json, [{ 'a . b': 1, 'a.b': 2 }]);
+            });
+
+            it('should not collapse distinct provided header fields when expandNestedPaths is disabled and trimHeaderFields is specified', () => {
+                const json = csv2json('1,2', {
+                    headerFields: ['a . b', 'a.b'],
+                    expandNestedPaths: false,
+                    trimHeaderFields: true
+                });
+
+                assert.deepEqual(json, [{ 'a . b': 1, 'a.b': 2 }]);
+            });
+
+            it('should still trim the edges of literal header fields when expandNestedPaths is disabled and trimHeaderFields is specified', () => {
+                const json = csv2json(' a.b , c \n1,2', {
+                    expandNestedPaths: false,
+                    trimHeaderFields: true
+                });
+
+                assert.deepEqual(json, [{ 'a.b': 1, c: 2 }]);
+            });
+
             it('should use the provided field delimiter and still convert to json', () => {
                 const testFieldDelimiter = '/',
                     replacementRegex = new RegExp(options.delimiter.field, 'g'),
