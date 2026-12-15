@@ -891,6 +891,23 @@ export function runTests() {
                 throw testFailureError;
             });
         });
+
+        describe('Wrap Delimiter Escaping', () => {
+            it('should escape regex metacharacters and $ in wrap delimiters literally', () => {
+                assert.equal(
+                    json2csv([{ a: 'x*y,z' }], { delimiter: { wrap: '*' } }),
+                    'a\n*x**y,z*'
+                );
+                assert.equal(
+                    json2csv([{ a: 'x|y,z' }], { delimiter: { wrap: '|' } }),
+                    'a\n|x||y,z|'
+                );
+                assert.equal(
+                    json2csv([{ a: 'x$y,z' }], { delimiter: { wrap: '$' } }),
+                    'a\n$x$$y,z$'
+                );
+            });
+        });
     });
 }
 

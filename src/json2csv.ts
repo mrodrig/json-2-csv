@@ -7,8 +7,7 @@ import * as utils from './utils';
 import type { DefaultJson2CsvOptions, Json2CsvParams } from './types';
 
 export const Json2Csv = function (options: DefaultJson2CsvOptions) {
-    const wrapDelimiterCheckRegex = new RegExp(options.delimiter.wrap, 'g'),
-        crlfSearchRegex = /\r?\n|\r/,
+    const crlfSearchRegex = /\r?\n|\r/,
         customValueParser = options.parseValue && typeof options.parseValue === 'function' ? options.parseValue : null,
         expandingWithoutUnwinding = options.expandArrayObjects && !options.unwindArrays,
         deeksOptions = {
@@ -425,9 +424,9 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         const wrapDelimiter = options.delimiter.wrap;
 
         // eg. includes quotation marks (default delimiter)
-        if (fieldValue.includes(options.delimiter.wrap)) {
+        if (wrapDelimiter && fieldValue.includes(wrapDelimiter)) {
             // add an additional quotation mark before each quotation mark appearing in the field value
-            fieldValue = fieldValue.replace(wrapDelimiterCheckRegex, wrapDelimiter + wrapDelimiter);
+            fieldValue = fieldValue.split(wrapDelimiter).join(wrapDelimiter + wrapDelimiter);
         }
         // if the field contains a comma (field delimiter), quotation mark (wrap delimiter), line break, or CRLF
         //   then enclose it in quotation marks (wrap delimiter)
