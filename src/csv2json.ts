@@ -443,13 +443,11 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
     }
 
     function getHeaderFields(data: string): HeaderField[] {
-        const stripped = stripExcelBOM(data);
-        return retrieveHeading(splitLines(stripped)).headerFields;
+        return retrieveHeading(splitLines(data)).headerFields;
     }
 
     function convertRecord(data: string, headerFields: HeaderField[]): object[] {
-        const stripped = stripExcelBOM(data),
-            lines = splitLines(stripped);
+        const lines = splitLines(data);
 
         return transformRecordLines({
             lines,

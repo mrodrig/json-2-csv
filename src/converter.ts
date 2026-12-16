@@ -37,6 +37,7 @@ export function json2csvStream(data: AsyncIterable<object>, options?: Json2CsvOp
     async function* convertRecords() {
         let headerFields: string[] | undefined,
             expectedSchema: string[] | undefined,
+            expectedUnwoundSchema: string[] | undefined,
             firstRecord = true;
 
         for await (const record of data) {
@@ -45,13 +46,27 @@ export function json2csvStream(data: AsyncIterable<object>, options?: Json2CsvOp
             }
 
             if (firstRecord) {
-                headerFields = converter.getHeaderFields([record]);
+                headerFields = builtOptions.unwindArrays
+                    ? converter.getUnwoundHeaderFields([record])
+                    : converter.getHeaderFields([record]);
                 expectedSchema = converter.getSchema([record]);
+                if (builtOptions.checkSchemaDifferences && builtOptions.unwindArrays) {
+                    expectedUnwoundSchema = converter.getUnwoundHeaderFields([record], false);
+                }
             } else if (builtOptions.checkSchemaDifferences) {
                 const schema = converter.getSchema([record]);
 
                 if (expectedSchema && computeSchemaDifferences(expectedSchema, schema).length > 0) {
                     throw new Error(errors.json2csv.notSameSchema);
+                }
+
+                if (builtOptions.unwindArrays) {
+                    const unwoundSchema = converter.getUnwoundHeaderFields([record], false);
+
+                    if (expectedUnwoundSchema &&
+                        computeSchemaDifferences(expectedUnwoundSchema, unwoundSchema).length > 0) {
+                        throw new Error(errors.json2csv.notSameSchema);
+                    }
                 }
             }
 
@@ -79,6 +94,10 @@ export function csv2jsonStream(
     const builtOptions = buildC2JOptions(options ?? {}),
         converter = Csv2Json(builtOptions);
 
+    if (!builtOptions.delimiter.field) {
+        throw new Error('CSV field delimiter must not be empty.');
+    }
+
     async function* convertRecords() {
         const { field, wrap, eol } = builtOptions.delimiter;
         let decoder = new StringDecoder('utf8'),
@@ -87,9 +106,17 @@ export function csv2jsonStream(
             scanIndex = 0,
             insideWrapDelimiter = false,
             fieldStart = true,
+            bomChecked = !builtOptions.excelBOM,
             headerFields = builtOptions.headerFields
                 ? converter.getHeaderFields('')
                 : undefined;
+
+        function stripInitialBOM(text: string): string {
+            if (bomChecked || !text.length) return text;
+
+            bomChecked = true;
+            return text.startsWith(excelBOM) ? text.slice(excelBOM.length) : text;
+        }
 
         function* parseAvailableRecords(): Generator<object> {
             while (scanIndex < buffer.length) {
@@ -105,7 +132,7 @@ export function csv2jsonStream(
                         if (!headerFields) {
                             headerFields = converter.getHeaderFields(record + eol);
                         } else {
-                            yield* converter.convertRecord(record, headerFields);
+                            yield* converter.convertRecord(record + eol, headerFields);
                         }
                         continue;
                     }
@@ -176,11 +203,11 @@ export function csv2jsonStream(
                 throw new Error('CSV stream chunks must be strings or byte arrays.');
             }
 
-            buffer += decodedChunk;
+            buffer += stripInitialBOM(decodedChunk);
             yield* parseAvailableRecords();
         }
 
-        buffer += decoder.end();
+        buffer += stripInitialBOM(decoder.end());
 
         if (buffer.length > 0) {
             if (!headerFields) {

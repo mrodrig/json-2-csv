@@ -72,6 +72,45 @@ export function runTests() {
                 );
             });
 
+            it('should apply keys after unwinding streamed records', async () => {
+                async function* records() {
+                    yield { a: 1, b: 2 };
+                }
+
+                assert.equal(
+                    await readStream(json2csvStream(records(), {
+                        keys: ['a'],
+                        unwindArrays: true,
+                    })),
+                    'a\n1'
+                );
+            });
+
+            it('should discover nested array object fields after unwinding', async () => {
+                async function* records() {
+                    yield { items: [{ x: 1 }, { x: 2 }] };
+                }
+
+                assert.equal(
+                    await readStream(json2csvStream(records(), { unwindArrays: true })),
+                    'items.x\n1\n2'
+                );
+            });
+
+            it('should reject schema differences introduced by unwinding', async () => {
+                async function* records() {
+                    yield { items: [{ x: 1 }, { y: 2 }] };
+                }
+
+                await assert.rejects(
+                    readStream(json2csvStream(records(), {
+                        checkSchemaDifferences: true,
+                        unwindArrays: true,
+                    })),
+                    /Not all documents have the same schema\./
+                );
+            });
+
             it('should return an empty stream for empty input', async () => {
                 async function* records(): AsyncGenerator<object> {
                     // No records

@@ -59,6 +59,20 @@ export function runTests() {
                 );
             });
 
+            it('should strip only the initial BOM, including when its bytes are split across chunks', async () => {
+                const csv = Buffer.from('\ufeffname\nAlice\n\ufeffBob'),
+                    byteChunks = async function* () {
+                        for (let index = 0; index < csv.length; index++) {
+                            yield csv.subarray(index, index + 1);
+                        }
+                    };
+
+                assert.deepEqual(
+                    await readStream(csv2jsonStream(byteChunks(), { excelBOM: true })),
+                    [{ name: 'Alice' }, { name: '\ufeffBob' }]
+                );
+            });
+
             it('should support explicit headers and custom delimiters', async () => {
                 const csv = '1;"Alice"||2;"Bob"',
                     options = {
@@ -99,6 +113,27 @@ export function runTests() {
                         csv2json(csv)
                     );
                 }
+            });
+
+            it('should preserve empty records terminated by an EOL delimiter', async () => {
+                const cases: [string, Parameters<typeof csv2json>[1]][] = [
+                    ['a\n\n1', undefined],
+                    ['a\n\n', { headerFields: ['a'] }],
+                ];
+
+                for (const [csv, options] of cases) {
+                    assert.deepEqual(
+                        await readStream(csv2jsonStream(chunks(csv), options)),
+                        csv2json(csv, options)
+                    );
+                }
+            });
+
+            it('should reject an empty field delimiter instead of stalling the scanner', () => {
+                assert.throws(
+                    () => csv2jsonStream(chunks('a\n1'), { delimiter: { field: '' } }),
+                    /CSV field delimiter must not be empty\./
+                );
             });
 
             it('should return an empty stream for empty input', async () => {
