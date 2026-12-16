@@ -97,9 +97,8 @@ export function csv2jsonStream(
     async function* convertRecords() {
         const { field, wrap, eol } = builtOptions.delimiter;
         let decoder = new StringDecoder('utf8'),
-            buffer = '',
-            recordStart = 0,
-            scanIndex = 0,
+            recordSegments: string[] = [],
+            carry = '',
             insideWrapDelimiter = false,
             fieldStart = true,
             bomChecked = !builtOptions.excelBOM,
@@ -114,13 +113,20 @@ export function csv2jsonStream(
             return text.startsWith(excelBOM) ? text.slice(excelBOM.length) : text;
         }
 
-        function* parseAvailableRecords(): Generator<object> {
-            while (scanIndex < buffer.length) {
-                const remainingLength = buffer.length - scanIndex;
+        function* parseChunk(chunk: string): Generator<object> {
+            const input = carry + chunk;
+            let recordStart = 0,
+                scanIndex = 0;
+
+            carry = '';
+
+            while (scanIndex < input.length) {
+                const remainingLength = input.length - scanIndex;
 
                 if (!insideWrapDelimiter) {
-                    if (buffer.startsWith(eol, scanIndex)) {
-                        const record = buffer.slice(recordStart, scanIndex);
+                    if (input.startsWith(eol, scanIndex)) {
+                        const record = recordSegments.join('') + input.slice(recordStart, scanIndex);
+                        recordSegments = [];
                         scanIndex += eol.length;
                         recordStart = scanIndex;
                         fieldStart = true;
@@ -133,22 +139,21 @@ export function csv2jsonStream(
                         continue;
                     }
 
-                    if (remainingLength < eol.length && eol.startsWith(buffer.slice(scanIndex))) {
+                    if (remainingLength < eol.length && eol.startsWith(input.slice(scanIndex))) {
                         break;
                     }
                 }
 
-                if (buffer.startsWith(wrap, scanIndex)) {
+                if (input.startsWith(wrap, scanIndex)) {
                     if (insideWrapDelimiter) {
-                        const nextIndex = scanIndex + wrap.length,
-                            nextRemaining = buffer.slice(nextIndex);
-
-                        if (nextIndex === buffer.length ||
-                            nextIndex + wrap.length > buffer.length && wrap.startsWith(nextRemaining)) {
+                        const nextIndex = scanIndex + wrap.length;
+                        if (nextIndex === input.length ||
+                            nextIndex + wrap.length > input.length &&
+                            wrap.startsWith(input.slice(nextIndex))) {
                             break;
                         }
 
-                        if (buffer.startsWith(wrap, nextIndex)) {
+                        if (input.startsWith(wrap, nextIndex)) {
                             scanIndex = nextIndex + wrap.length;
                             continue;
                         }
@@ -162,18 +167,18 @@ export function csv2jsonStream(
                     continue;
                 }
 
-                if (remainingLength < wrap.length && wrap.startsWith(buffer.slice(scanIndex))) {
+                if (remainingLength < wrap.length && wrap.startsWith(input.slice(scanIndex))) {
                     break;
                 }
 
                 if (!insideWrapDelimiter && field.length > 0) {
-                    if (buffer.startsWith(field, scanIndex)) {
+                    if (input.startsWith(field, scanIndex)) {
                         scanIndex += field.length;
                         fieldStart = true;
                         continue;
                     }
 
-                    if (remainingLength < field.length && field.startsWith(buffer.slice(scanIndex))) {
+                    if (remainingLength < field.length && field.startsWith(input.slice(scanIndex))) {
                         break;
                     }
                 }
@@ -182,9 +187,10 @@ export function csv2jsonStream(
                 fieldStart = false;
             }
 
-            buffer = buffer.slice(recordStart);
-            scanIndex -= recordStart;
-            recordStart = 0;
+            if (recordStart < scanIndex) {
+                recordSegments.push(input.slice(recordStart, scanIndex));
+            }
+            carry = input.slice(scanIndex);
         }
 
         for await (const chunk of data) {
@@ -201,17 +207,23 @@ export function csv2jsonStream(
                 throw new Error('CSV stream chunks must be strings or byte arrays.');
             }
 
-            buffer += stripInitialBOM(decodedChunk);
-            yield* parseAvailableRecords();
+            decodedChunk = stripInitialBOM(decodedChunk);
+            if (decodedChunk.length) {
+                yield* parseChunk(decodedChunk);
+            }
         }
 
-        buffer += stripInitialBOM(decoder.end());
+        const remainingText = stripInitialBOM(decoder.end());
+        if (remainingText.length) {
+            yield* parseChunk(remainingText);
+        }
 
-        if (buffer.length > 0) {
+        const finalRecord = recordSegments.join('') + carry;
+        if (finalRecord.length > 0) {
             if (!headerFields) {
-                headerFields = converter.getHeaderFields(buffer + eol);
+                headerFields = converter.getHeaderFields(finalRecord + eol);
             } else {
-                yield* converter.convertRecord(buffer, headerFields);
+                yield* converter.convertRecord(finalRecord, headerFields);
             }
         }
     }
