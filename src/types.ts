@@ -98,6 +98,12 @@ export interface Csv2JsonOptions extends Omit<SharedConverterOptions, 'keys'> {
   
 export interface Json2CsvOptions extends SharedConverterOptions {
   /**
+   * Select a nested object or array of objects from a single input document
+   * before converting it to CSV.
+   */
+  select?: string;
+
+  /**
    * Should all field values and header fields be wrapped in the wrap
    * delimiter, regardless of whether the RFC 4180 rules require it?
    * @default false
@@ -199,9 +205,9 @@ export interface BuiltJson2CsvOptions extends Required<Json2CsvOptions> {
 export interface DefaultJson2CsvOptions extends
   // Pick optional fields since there are no defaults set:
   Pick<SharedConverterOptions, 'keys'>,
-  Pick<Json2CsvOptions, 'parseValue'>,
+  Pick<Json2CsvOptions, 'parseValue' | 'select'>,
   // Then extend the types with required fields and specific fields omitted:
-  Omit<Omit<BuiltJson2CsvOptions, 'keys'>, 'parseValue'> {}
+  Omit<Omit<Omit<BuiltJson2CsvOptions, 'keys'>, 'parseValue'>, 'select'> {}
 
 export interface DefaultCsv2JsonOptions extends
   // Pick optional fields since there are no defaults set:

@@ -48,7 +48,7 @@ import { json2csv } from 'json-2-csv';
 
 Returns the CSV `string` or rejects with an `Error` if there was an issue.
 
-* `array` - An array of JSON documents to be converted to CSV.
+* `array` - An array of JSON documents to be converted to CSV. A single JSON document can also be passed when using the `select` option.
 * `options` - (Optional) A JSON document specifying any of the following key value pairs:
   * `arrayIndexesAsKeys` - Boolean - Should array indexes be included in the generated keys?
     * Default: `false`
@@ -148,6 +148,9 @@ Returns the CSV `string` or rejects with an `Error` if there was an issue.
         * `[ 'key1', { field: 'key2', wildcardMatch: true }]`
         * `[ { field: 'key1', title: 'Key 1' }, { field: 'key2' }, 'key3', ... ]`
     * Key Paths - If you are converting a nested object (ie. {info : {name: 'Mike'}}), then set this to ['info.name']
+  * `select` - String - Select a nested object or array of objects from a single input document before converting it to CSV.
+    * Example: `json2csv(document, { select: 'locations.Asia' })` converts only the objects in the `locations.Asia` array.
+    * If the selected path is an object, it is converted as a single record. If it is an array, every entry must be an object.
   * `parseValue` - Function - Specify how values should be converted into CSV format. This function is provided a single field value at a time and must return a `String`. The built-in parsing method is provided as the second argument for cases where default parsing is preferred.
     * Default: A built-in method is used to parse out a variety of different value types to well-known formats.
     * Note: Using this option may override other options, including `useDateIso8601Format` and `useLocaleFormat`.

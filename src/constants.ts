@@ -8,6 +8,7 @@ export const errors = {
     json2csv: {
         cannotCallOn: 'Cannot call json2csv on',
         dataCheckFailure: 'Data provided was not an array of documents.',
+        selectDataFailure: 'The selected data was not an object or an array of objects.',
         notSameSchema: 'Not all documents have the same schema.'
     },
 

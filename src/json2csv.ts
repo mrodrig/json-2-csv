@@ -502,16 +502,13 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
     /**
      * Internally exported json2csv function
      */
-    function convert(data: object[]) {
-        // Single document, not an array
-        if (!Array.isArray(data)) {
-            data = [data]; // Convert to an array of the given document
-        }
+    function convert(data: object[] | object) {
+        const records = Array.isArray(data) ? data : [data];
 
         // Retrieve the heading and then generate the CSV with the keys that are identified
         const headerFields = {
-            headerFields: retrieveHeaderFields(data),
-            records: data,
+            headerFields: retrieveHeaderFields(records),
+            records,
             header: '',
             recordString: '',
         };

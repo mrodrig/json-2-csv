@@ -293,6 +293,37 @@ export function runTests() {
                 assert.equal(csv, csvTestData.specifiedKeys);
             });
 
+            it('should select a nested array of documents before converting to csv', () => {
+                const data = {
+                    version: '1.5',
+                    locations: {
+                        Asia: [
+                            { ID: '4', Name: 'Seoul' },
+                            { ID: '5', Name: 'Tokyo' }
+                        ]
+                    }
+                };
+                const csv = json2csv(data, { select: 'locations.Asia' });
+
+                assert.equal(csv, 'ID,Name\n4,Seoul\n5,Tokyo');
+            });
+
+            it('should select a nested object before converting to csv', () => {
+                const data = { locations: { Asia: { ID: '4', Name: 'Seoul' } } };
+                const csv = json2csv(data, { select: 'locations.Asia' });
+
+                assert.equal(csv, 'ID,Name\n4,Seoul');
+            });
+
+            it('should reject a selection that does not resolve to an object or array of objects', () => {
+                const data = { people: ['Jon', 'Jane'] };
+
+                assert.throws(
+                    () => json2csv(data, { select: 'people' }),
+                    { message: constants.errors.json2csv.selectDataFailure }
+                );
+            });
+
             it('should only contain a header when given an empty array and the keys option is provided', () => {
                 const csv = json2csv(jsonTestData.noData, {
                     keys: ['arrayOfStrings', 'object.subField']
