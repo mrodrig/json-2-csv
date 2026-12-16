@@ -442,7 +442,25 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
         return transformRecordLines(lines); // Retrieve the JSON document array
     }
 
+    function getHeaderFields(data: string): HeaderField[] {
+        const stripped = stripExcelBOM(data);
+        return retrieveHeading(splitLines(stripped)).headerFields;
+    }
+
+    function convertRecord(data: string, headerFields: HeaderField[]): object[] {
+        const stripped = stripExcelBOM(data),
+            lines = splitLines(stripped);
+
+        return transformRecordLines({
+            lines,
+            headerFields,
+            recordLines: lines,
+        });
+    }
+
     return {
         convert,
+        getHeaderFields,
+        convertRecord,
     };
 };

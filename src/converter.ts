@@ -1,6 +1,7 @@
 'use strict';
 
 import { Readable } from 'stream';
+import { StringDecoder } from 'string_decoder';
 import type { Json2CsvOptions, Csv2JsonOptions } from './types';
 import { errors, excelBOM } from './constants';
 import { Json2Csv } from './json2csv';
@@ -65,6 +66,132 @@ export function json2csvStream(data: AsyncIterable<object>, options?: Json2CsvOp
     }
 
     return Readable.from(convertRecords(), { objectMode: false });
+}
+
+export function csv2jsonStream(
+    data: AsyncIterable<string | Uint8Array>,
+    options?: Csv2JsonOptions
+): Readable {
+    if (!data || typeof data[Symbol.asyncIterator] !== 'function') {
+        throw new Error(`${errors.csv2json.cannotCallOn} ${data}.`);
+    }
+
+    const builtOptions = buildC2JOptions(options ?? {}),
+        converter = Csv2Json(builtOptions);
+
+    async function* convertRecords() {
+        const { field, wrap, eol } = builtOptions.delimiter;
+        let decoder = new StringDecoder('utf8'),
+            buffer = '',
+            recordStart = 0,
+            scanIndex = 0,
+            insideWrapDelimiter = false,
+            fieldStart = true,
+            headerFields = builtOptions.headerFields
+                ? converter.getHeaderFields('')
+                : undefined;
+
+        function* parseAvailableRecords(): Generator<object> {
+            while (scanIndex < buffer.length) {
+                const remainingLength = buffer.length - scanIndex;
+
+                if (!insideWrapDelimiter) {
+                    if (buffer.startsWith(eol, scanIndex)) {
+                        const record = buffer.slice(recordStart, scanIndex);
+                        scanIndex += eol.length;
+                        recordStart = scanIndex;
+                        fieldStart = true;
+
+                        if (!headerFields) {
+                            headerFields = converter.getHeaderFields(record + eol);
+                        } else {
+                            yield* converter.convertRecord(record, headerFields);
+                        }
+                        continue;
+                    }
+
+                    if (remainingLength < eol.length && eol.startsWith(buffer.slice(scanIndex))) {
+                        break;
+                    }
+                }
+
+                if (buffer.startsWith(wrap, scanIndex)) {
+                    if (insideWrapDelimiter) {
+                        const nextIndex = scanIndex + wrap.length,
+                            nextRemaining = buffer.slice(nextIndex);
+
+                        if (nextIndex === buffer.length ||
+                            nextIndex + wrap.length > buffer.length && wrap.startsWith(nextRemaining)) {
+                            break;
+                        }
+
+                        if (buffer.startsWith(wrap, nextIndex)) {
+                            scanIndex = nextIndex + wrap.length;
+                            continue;
+                        }
+                        insideWrapDelimiter = false;
+                    } else if (fieldStart) {
+                        insideWrapDelimiter = true;
+                    }
+
+                    scanIndex += wrap.length;
+                    fieldStart = false;
+                    continue;
+                }
+
+                if (remainingLength < wrap.length && wrap.startsWith(buffer.slice(scanIndex))) {
+                    break;
+                }
+
+                if (!insideWrapDelimiter) {
+                    if (buffer.startsWith(field, scanIndex)) {
+                        scanIndex += field.length;
+                        fieldStart = true;
+                        continue;
+                    }
+
+                    if (remainingLength < field.length && field.startsWith(buffer.slice(scanIndex))) {
+                        break;
+                    }
+                }
+
+                scanIndex++;
+                fieldStart = false;
+            }
+
+            buffer = buffer.slice(recordStart);
+            scanIndex -= recordStart;
+            recordStart = 0;
+        }
+
+        for await (const chunk of data) {
+            let decodedChunk: string;
+
+            if (typeof chunk === 'string') {
+                decodedChunk = decoder.end() + chunk;
+                decoder = new StringDecoder('utf8');
+            } else if (chunk instanceof Uint8Array) {
+                decodedChunk = decoder.write(Buffer.from(chunk));
+            } else {
+                throw new Error('CSV stream chunks must be strings or byte arrays.');
+            }
+
+            buffer += decodedChunk;
+            yield* parseAvailableRecords();
+        }
+
+        buffer += decoder.end();
+
+        if (buffer.length > 0) {
+            if (!headerFields) {
+                headerFields = converter.getHeaderFields(buffer + eol);
+            } else {
+                yield* converter.convertRecord(buffer, headerFields);
+            }
+        }
+    }
+
+    return Readable.from(convertRecords(), { objectMode: true });
 }
 
 export function csv2json(data: string, options?: Csv2JsonOptions): object[] {

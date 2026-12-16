@@ -250,6 +250,22 @@ Returns the JSON object array (`object[]`) or rejects with an `Error` if there w
   * `trimFieldValues` - Boolean - Should the field values be trimmed? 
     * Default: `false`
 
+#### `csv2jsonStream(asyncIterable, options)` => `Readable`
+
+Converts an async iterable of CSV text chunks into a Node.js object-mode readable stream that emits one JSON document per CSV record. Chunks may end anywhere, including in the middle of a quoted field, an escaped wrap delimiter, a multi-character EOL delimiter, or a UTF-8 character when byte chunks are supplied. The parser buffers only the current logical CSV record and observes backpressure from the consumer.
+
+By default, the first CSV record is used as the header. `headerFields` can be provided to parse CSV without a header row. The other options are the same as for `csv2json`.
+
+```javascript
+import { createReadStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import { csv2jsonStream } from 'json-2-csv';
+
+for await (const document of csv2jsonStream(createReadStream('input.csv'))) {
+  // Process each document as it is parsed.
+}
+```
+
 ### CLI
 Note: As of `3.5.8`, the command line interface functionality has been pulled out to a separate package. Please be sure to
 install the `@mrodrig/json-2-csv-cli` NPM package if you wish to use the CLI functionality shown below:
