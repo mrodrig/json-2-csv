@@ -202,6 +202,21 @@ Returns the CSV `string` or rejects with an `Error` if there was an issue.
   * `preventCsvInjection` - Boolean - Should CSV injection be prevented by left trimming these characters, including when they appear after leading spaces: Equals (=), Plus (+), Minus (-), At (@), Tab (0x09), Carriage return (0x0D).
     * Default: `false`
 
+#### `json2csvStream(asyncIterable, options)` => `Readable`
+
+Converts an async iterable of JSON documents into a Node.js readable stream of CSV text. Documents are converted as they are received, so the complete input and output do not need to be held in memory at once. The stream observes backpressure from its consumer and emits the header with the first document.
+
+When `keys` is not specified, the header fields are inferred from the first document. Provide `keys` when later documents may contain additional fields. Set `checkSchemaDifferences` to `true` to reject documents with a different schema. CSV options are otherwise the same as for `json2csv`.
+
+```javascript
+import { createWriteStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import { json2csvStream } from 'json-2-csv';
+
+await pipeline(json2csvStream(records), createWriteStream('output.csv'));
+```
+
+`records` must be an async iterable of JSON documents, such as an object-mode readable stream or an async generator. For large JSON files, use an incremental JSON parser to provide the records rather than parsing the entire file into an array first.
 
 #### `csv2json(csv, options)` => object[]
 

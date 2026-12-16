@@ -2,7 +2,7 @@
 'use strict';
 
 import assert from 'assert';
-import { csv2json, json2csv } from '../src/converter';
+import { csv2json, json2csv, json2csvStream } from '../src/converter';
 import * as constants from '../src/constants';
 import * as utils from '../src/utils';
 import testJsonFiles from './config/testJsonFilesList';
@@ -17,6 +17,70 @@ export function runTests() {
         csvTestData: typeof testCsvFiles;
 
     describe('json2csv Usage', () => {
+        describe('Streaming', () => {
+            async function readStream(stream: NodeJS.ReadableStream) {
+                let result = '';
+
+                for await (const chunk of stream) {
+                    result += chunk;
+                }
+
+                return result;
+            }
+
+            it('should stream records using the first record to determine the header', async () => {
+                async function* records() {
+                    yield { name: 'Alice', age: 30 };
+                    yield { name: 'Bob' };
+                }
+
+                const csv = await readStream(json2csvStream(records()));
+
+                assert.equal(csv, 'name,age\nAlice,30\nBob,undefined');
+            });
+
+            it('should reject records with different schemas when checkSchemaDifferences is enabled', async () => {
+                async function* records() {
+                    yield { name: 'Alice' };
+                    yield { name: 'Bob', age: 30 };
+                }
+
+                await assert.rejects(
+                    readStream(json2csvStream(records(), { checkSchemaDifferences: true })),
+                    /Not all documents have the same schema\./
+                );
+            });
+
+            it('should apply CSV options and unwind arrays across streamed records', async () => {
+                const documents = [
+                    { name: 'Alice', tags: ['a', 'b'] },
+                    { name: 'Bob', tags: ['c'] },
+                ];
+                const options = {
+                    delimiter: { eol: '\r\n' },
+                    excelBOM: true,
+                    unwindArrays: true,
+                };
+
+                async function* records() {
+                    yield* documents;
+                }
+
+                assert.equal(
+                    await readStream(json2csvStream(records(), options)),
+                    json2csv(documents, options)
+                );
+            });
+
+            it('should return an empty stream for empty input', async () => {
+                async function* records(): AsyncGenerator<object> {
+                    // No records
+                }
+
+                assert.equal(await readStream(json2csvStream(records())), '');
+            });
+        });
+
         describe('Default Options', () => {
             beforeEach(() => {
                 options = utils.deepCopy(defaultOptions);
