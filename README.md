@@ -218,6 +218,8 @@ await pipeline(json2csvStream(records), createWriteStream('output.csv'));
 
 `records` must be an async iterable of JSON documents, such as an object-mode readable stream or an async generator. For large JSON files, use an incremental JSON parser to provide the records rather than parsing the entire file into an array first.
 
+The stream may emit a valid prefix before a later input record fails. A pipeline does not roll back data already written to its destination. To preserve an existing export on failure, write to a temporary file and rename it into place only after the pipeline succeeds.
+
 #### `csv2json(csv, options)` => object[]
 
 Returns the JSON object array (`object[]`) or rejects with an `Error` if there was an issue.

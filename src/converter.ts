@@ -94,10 +94,6 @@ export function csv2jsonStream(
     const builtOptions = buildC2JOptions(options ?? {}),
         converter = Csv2Json(builtOptions);
 
-    if (!builtOptions.delimiter.field) {
-        throw new Error('CSV field delimiter must not be empty.');
-    }
-
     async function* convertRecords() {
         const { field, wrap, eol } = builtOptions.delimiter;
         let decoder = new StringDecoder('utf8'),
@@ -170,7 +166,7 @@ export function csv2jsonStream(
                     break;
                 }
 
-                if (!insideWrapDelimiter) {
+                if (!insideWrapDelimiter && field.length > 0) {
                     if (buffer.startsWith(field, scanIndex)) {
                         scanIndex += field.length;
                         fieldStart = true;
@@ -195,6 +191,8 @@ export function csv2jsonStream(
             let decodedChunk: string;
 
             if (typeof chunk === 'string') {
+                if (!chunk.length) continue;
+
                 decodedChunk = decoder.end() + chunk;
                 decoder = new StringDecoder('utf8');
             } else if (chunk instanceof Uint8Array) {

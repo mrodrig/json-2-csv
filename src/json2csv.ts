@@ -332,7 +332,11 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             recordString: '',
         };
 
-        return unwindRecordsIfNecessary(params, false, undefined, applyKeySelection).headerFields;
+        const unwound = unwindRecordsIfNecessary(params, false, undefined, applyKeySelection);
+
+        return applyKeySelection
+            ? unwound.headerFields
+            : processSchemas(getFieldNameList(unwound.records));
     }
 
     /**

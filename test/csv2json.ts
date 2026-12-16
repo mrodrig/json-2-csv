@@ -59,6 +59,21 @@ export function runTests() {
                 );
             });
 
+            it('should preserve multibyte characters when empty string chunks separate byte chunks', async () => {
+                const csv = Buffer.from('name\nZoë\n'),
+                    characterStart = csv.indexOf(Buffer.from('ë')),
+                    byteChunks = async function* () {
+                        yield csv.subarray(0, characterStart + 1);
+                        yield '';
+                        yield csv.subarray(characterStart + 1);
+                    };
+
+                assert.deepEqual(
+                    await readStream(csv2jsonStream(byteChunks())),
+                    [{ name: 'Zoë' }]
+                );
+            });
+
             it('should strip only the initial BOM, including when its bytes are split across chunks', async () => {
                 const csv = Buffer.from('\ufeffname\nAlice\n\ufeffBob'),
                     byteChunks = async function* () {
@@ -129,10 +144,46 @@ export function runTests() {
                 }
             });
 
-            it('should reject an empty field delimiter instead of stalling the scanner', () => {
+            it('should support an empty field delimiter for single-column CSV', async () => {
+                const csv = 'Alice\nBob',
+                    options = {
+                        delimiter: { field: '' },
+                        headerFields: ['name'],
+                    };
+
+                assert.deepEqual(
+                    await readStream(csv2jsonStream(chunks(csv), options)),
+                    csv2json(csv, options)
+                );
+            });
+
+            it('should reject invalid input and invalid stream chunks', async () => {
                 assert.throws(
-                    () => csv2jsonStream(chunks('a\n1'), { delimiter: { field: '' } }),
-                    /CSV field delimiter must not be empty\./
+                    () => csv2jsonStream(undefined as never),
+                    /Cannot call csv2json on undefined\./
+                );
+
+                async function* invalidChunks(): AsyncGenerator<string | Uint8Array> {
+                    yield 1 as never;
+                }
+
+                await assert.rejects(
+                    readStream(csv2jsonStream(invalidChunks())),
+                    /CSV stream chunks must be strings or byte arrays\./
+                );
+            });
+
+            it('should leave a non-BOM prefix unchanged when Excel BOM handling is enabled', async () => {
+                assert.deepEqual(
+                    await readStream(csv2jsonStream(chunks('name\nAlice'), { excelBOM: true })),
+                    [{ name: 'Alice' }]
+                );
+            });
+
+            it('should return no records for a header without a terminating EOL', async () => {
+                assert.deepEqual(
+                    await readStream(csv2jsonStream(chunks('name'))),
+                    []
                 );
             });
 
@@ -449,6 +500,13 @@ export function runTests() {
                 });
 
                 assert.deepEqual(json, [{ 'a.b': 'v1', c: 'v2' }]);
+            });
+
+            it('should skip empty header fields when nested path expansion is disabled', () => {
+                assert.deepEqual(
+                    csv2json(',name\nignored,Alice', { expandNestedPaths: false }),
+                    [{ name: 'Alice' }]
+                );
             });
 
             it('should still expand dots in the header fields by default', () => {
