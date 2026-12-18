@@ -412,7 +412,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
      */
     function parseValue(value: string) {
         try {
-            if (utils.isStringRepresentation(value, options) && !utils.isDateRepresentation(value)) {
+            const isWrapLiteral = Boolean(options.delimiter.wrap) && value === options.delimiter.wrap;
+            if ((isWrapLiteral || utils.isStringRepresentation(value, options)) && !utils.isDateRepresentation(value)) {
                 return value;
             }
 

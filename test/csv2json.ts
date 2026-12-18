@@ -434,6 +434,14 @@ export function runTests() {
                 assert.deepEqual(csv2json('col\n\'', { delimiter: { wrap: '\'' } }), [{ col: '\'' }]);
             });
 
+            it('should preserve numeric wrap delimiter literals as strings', () => {
+                const customOptions = { delimiter: { wrap: '1' } };
+                assert.deepStrictEqual(csv2json('col\n1', customOptions), [{ col: '1' }]);
+                assert.deepStrictEqual(csv2json('col\n1111', customOptions), [{ col: '1' }]);
+                assert.deepStrictEqual(csv2json('col\n2', customOptions), [{ col: 2 }]);
+                assert.strictEqual(utils.isStringRepresentation('1', utils.buildC2JOptions(customOptions)), false);
+            });
+
             it('should use the provided end of line delimiter and still convert to json', () => {
                 const testEolDelimiter = '\r\n',
                     replacementRegex = new RegExp(options.delimiter.eol, 'g'),
