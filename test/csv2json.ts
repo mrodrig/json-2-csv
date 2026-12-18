@@ -2,7 +2,7 @@
 'use strict';
 
 import assert from 'assert';
-import { csv2json, json2csv } from '../src/converter';
+import { csv2json, csv2jsonStream, json2csv } from '../src/converter';
 import * as constants from '../src/constants';
 import * as utils from '../src/utils';
 import testJsonFiles from './config/testJsonFilesList';
@@ -17,6 +17,185 @@ export function runTests() {
         csvTestData: typeof testCsvFiles;
 
     describe('csv2json Usage', () => {
+        describe('Streaming', () => {
+            async function readStream(stream: NodeJS.ReadableStream): Promise<object[]> {
+                const documents: object[] = [];
+
+                for await (const document of stream) {
+                    documents.push(document as object);
+                }
+
+                return documents;
+            }
+
+            async function* chunks(data: string) {
+                for (let index = 0; index < data.length; index += 2) {
+                    yield data.slice(index, index + 2);
+                }
+            }
+
+            it('should parse records across arbitrary chunk boundaries, including quoted newlines', async () => {
+                const csv = 'name,notes\r\nAlice,"first line\r\nsecond line"\r\nBob,done',
+                    streamed = await readStream(csv2jsonStream(chunks(csv), {
+                        delimiter: { eol: '\r\n' },
+                    }));
+
+                assert.deepEqual(streamed, csv2json(csv, {
+                    delimiter: { eol: '\r\n' },
+                }));
+            });
+
+            it('should parse byte chunks split within multibyte UTF-8 characters', async () => {
+                const csv = Buffer.from('name\nZoë\n'),
+                    byteChunks = async function* () {
+                        for (let index = 0; index < csv.length; index++) {
+                            yield csv.subarray(index, index + 1);
+                        }
+                    };
+
+                assert.deepEqual(
+                    await readStream(csv2jsonStream(byteChunks())),
+                    [{ name: 'Zoë' }]
+                );
+            });
+
+            it('should preserve multibyte characters when empty string chunks separate byte chunks', async () => {
+                const csv = Buffer.from('name\nZoë\n'),
+                    characterStart = csv.indexOf(Buffer.from('ë')),
+                    byteChunks = async function* () {
+                        yield csv.subarray(0, characterStart + 1);
+                        yield '';
+                        yield csv.subarray(characterStart + 1);
+                    };
+
+                assert.deepEqual(
+                    await readStream(csv2jsonStream(byteChunks())),
+                    [{ name: 'Zoë' }]
+                );
+            });
+
+            it('should strip only the initial BOM, including when its bytes are split across chunks', async () => {
+                const csv = Buffer.from('\ufeffname\nAlice\n\ufeffBob'),
+                    byteChunks = async function* () {
+                        for (let index = 0; index < csv.length; index++) {
+                            yield csv.subarray(index, index + 1);
+                        }
+                    };
+
+                assert.deepEqual(
+                    await readStream(csv2jsonStream(byteChunks(), { excelBOM: true })),
+                    [{ name: 'Alice' }, { name: '\ufeffBob' }]
+                );
+            });
+
+            it('should support explicit headers and custom delimiters', async () => {
+                const csv = '1;"Alice"||2;"Bob"',
+                    options = {
+                        delimiter: { field: ';', eol: '||' },
+                        headerFields: ['id', 'name'],
+                    },
+                    byteChunks = async function* () {
+                        yield Buffer.from('1;"Alice"||2;');
+                        yield Buffer.from('"Bob"');
+                    };
+
+                assert.deepEqual(
+                    await readStream(csv2jsonStream(byteChunks(), options)),
+                    csv2json(csv, options)
+                );
+            });
+
+            it('should handle escaped wraps and EOL delimiters that overlap wrap delimiters', async () => {
+                const cases: [string, Parameters<typeof csv2json>[1]][] = [
+                    ['name\n"say ""hi"""\n', undefined],
+                    ['a,b;"1,2;"', { delimiter: { eol: ';"' } }],
+                    ['a,b;",x;"p,q', { delimiter: { eol: ';"' } }],
+                    ['a,b;,1,2;,', { delimiter: { eol: ';,' } }],
+                ];
+
+                for (const [csv, options] of cases) {
+                    assert.deepEqual(
+                        await readStream(csv2jsonStream(chunks(csv), options)),
+                        csv2json(csv, options)
+                    );
+                }
+            });
+
+            it('should match csv2json for all CSV fixtures', async () => {
+                for (const csv of Object.values(testCsvFiles)) {
+                    assert.deepEqual(
+                        await readStream(csv2jsonStream(chunks(csv))),
+                        csv2json(csv)
+                    );
+                }
+            });
+
+            it('should preserve empty records terminated by an EOL delimiter', async () => {
+                const cases: [string, Parameters<typeof csv2json>[1]][] = [
+                    ['a\n\n1', undefined],
+                    ['a\n\n', { headerFields: ['a'] }],
+                ];
+
+                for (const [csv, options] of cases) {
+                    assert.deepEqual(
+                        await readStream(csv2jsonStream(chunks(csv), options)),
+                        csv2json(csv, options)
+                    );
+                }
+            });
+
+            it('should support an empty field delimiter for single-column CSV', async () => {
+                const csv = 'Alice\nBob',
+                    options = {
+                        delimiter: { field: '' },
+                        headerFields: ['name'],
+                    };
+
+                assert.deepEqual(
+                    await readStream(csv2jsonStream(chunks(csv), options)),
+                    csv2json(csv, options)
+                );
+            });
+
+            it('should reject invalid input and invalid stream chunks', async () => {
+                assert.throws(
+                    () => csv2jsonStream(undefined as never),
+                    /Cannot call csv2json on undefined\./
+                );
+
+                async function* invalidChunks(): AsyncGenerator<string | Uint8Array> {
+                    yield 1 as never;
+                }
+
+                await assert.rejects(
+                    readStream(csv2jsonStream(invalidChunks())),
+                    /CSV stream chunks must be strings or byte arrays\./
+                );
+            });
+
+            it('should leave a non-BOM prefix unchanged when Excel BOM handling is enabled', async () => {
+                assert.deepEqual(
+                    await readStream(csv2jsonStream(chunks('name\nAlice'), { excelBOM: true })),
+                    [{ name: 'Alice' }]
+                );
+            });
+
+            it('should return no records for a header without a terminating EOL', async () => {
+                assert.deepEqual(
+                    await readStream(csv2jsonStream(chunks('name'))),
+                    []
+                );
+            });
+
+            it('should return an empty stream for empty input', async () => {
+                async function* chunksEmpty(): AsyncGenerator<string> {
+                    // No chunks
+                }
+
+                assert.deepEqual(await readStream(csv2jsonStream(chunksEmpty())), []);
+            });
+        });
+
         describe('Default Options', () => {
             beforeEach(() => {
                 options = utils.deepCopy(defaultOptions);
@@ -321,6 +500,13 @@ export function runTests() {
                 });
 
                 assert.deepEqual(json, [{ 'a.b': 'v1', c: 'v2' }]);
+            });
+
+            it('should skip empty header fields when nested path expansion is disabled', () => {
+                assert.deepEqual(
+                    csv2json(',name\nignored,Alice', { expandNestedPaths: false }),
+                    [{ name: 'Alice' }]
+                );
             });
 
             it('should still expand dots in the header fields by default', () => {

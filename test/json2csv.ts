@@ -2,7 +2,7 @@
 'use strict';
 
 import assert from 'assert';
-import { csv2json, json2csv } from '../src/converter';
+import { csv2json, json2csv, json2csvStream } from '../src/converter';
 import * as constants from '../src/constants';
 import * as utils from '../src/utils';
 import testJsonFiles from './config/testJsonFilesList';
@@ -17,6 +17,192 @@ export function runTests() {
         csvTestData: typeof testCsvFiles;
 
     describe('json2csv Usage', () => {
+        describe('Streaming', () => {
+            async function readStream(stream: NodeJS.ReadableStream) {
+                let result = '';
+
+                for await (const chunk of stream) {
+                    result += chunk;
+                }
+
+                return result;
+            }
+
+            it('should stream records using the first record to determine the header', async () => {
+                async function* records() {
+                    yield { name: 'Alice', age: 30 };
+                    yield { name: 'Bob' };
+                }
+
+                const csv = await readStream(json2csvStream(records()));
+
+                assert.equal(csv, 'name,age\nAlice,30\nBob,undefined');
+            });
+
+            it('should reject records with different schemas when checkSchemaDifferences is enabled', async () => {
+                async function* records() {
+                    yield { name: 'Alice' };
+                    yield { name: 'Bob', age: 30 };
+                }
+
+                await assert.rejects(
+                    readStream(json2csvStream(records(), { checkSchemaDifferences: true })),
+                    /Not all documents have the same schema\./
+                );
+            });
+
+            it('should apply CSV options and unwind arrays across streamed records', async () => {
+                const documents = [
+                    { name: 'Alice', tags: ['a', 'b'] },
+                    { name: 'Bob', tags: ['c'] },
+                ];
+                const options = {
+                    delimiter: { eol: '\r\n' },
+                    excelBOM: true,
+                    unwindArrays: true,
+                };
+
+                async function* records() {
+                    yield* documents;
+                }
+
+                assert.equal(
+                    await readStream(json2csvStream(records(), options)),
+                    json2csv(documents, options)
+                );
+            });
+
+            it('should apply keys after unwinding streamed records', async () => {
+                async function* records() {
+                    yield { a: 1, b: 2 };
+                }
+
+                assert.equal(
+                    await readStream(json2csvStream(records(), {
+                        keys: ['a'],
+                        unwindArrays: true,
+                    })),
+                    'a\n1'
+                );
+            });
+
+            it('should discover nested array object fields after unwinding', async () => {
+                async function* records() {
+                    yield { items: [{ x: 1 }, { x: 2 }] };
+                }
+
+                assert.equal(
+                    await readStream(json2csvStream(records(), { unwindArrays: true })),
+                    'items.x\n1\n2'
+                );
+            });
+
+            it('should reject schema differences introduced by unwinding', async () => {
+                async function* records() {
+                    yield { items: [{ x: 1 }, { y: 2 }] };
+                }
+
+                await assert.rejects(
+                    readStream(json2csvStream(records(), {
+                        checkSchemaDifferences: true,
+                        unwindArrays: true,
+                    })),
+                    /Not all documents have the same schema\./
+                );
+            });
+
+            it('should accept matching schemas after unwinding when schema checks are enabled', async () => {
+                async function* records() {
+                    yield { items: [{ x: 1 }, { x: 2 }] };
+                }
+
+                assert.equal(
+                    await readStream(json2csvStream(records(), {
+                        checkSchemaDifferences: true,
+                        unwindArrays: true,
+                    })),
+                    'items.x\n1\n2'
+                );
+            });
+
+            it('should reject different schemas introduced by unwinding separate records', async () => {
+                async function* records() {
+                    yield { items: [{ x: 1 }] };
+                    yield { items: [{ y: 2 }] };
+                }
+
+                await assert.rejects(
+                    readStream(json2csvStream(records(), {
+                        checkSchemaDifferences: true,
+                        unwindArrays: true,
+                    })),
+                    /Not all documents have the same schema\./
+                );
+            });
+
+            it('should compare excluded fields when checking schemas after unwinding', async () => {
+                async function* records() {
+                    yield { items: [{ visible: 1, hidden: { x: 1 } }] };
+                    yield { items: [{ visible: 2, hidden: { y: 2 } }] };
+                }
+
+                await assert.rejects(
+                    readStream(json2csvStream(records(), {
+                        checkSchemaDifferences: true,
+                        excludeKeys: ['items.hidden'],
+                        unwindArrays: true,
+                    })),
+                    /Not all documents have the same schema\./
+                );
+            });
+
+            it('should keep excluded fields out of streamed output columns', async () => {
+                async function* records() {
+                    yield { items: [{ visible: 1, hidden: 2 }] };
+                }
+
+                assert.equal(
+                    await readStream(json2csvStream(records(), {
+                        excludeKeys: ['items.hidden'],
+                        unwindArrays: true,
+                    })),
+                    'items.visible\n1'
+                );
+            });
+
+            it('should reject invalid input and invalid streamed records', async () => {
+                assert.throws(
+                    () => json2csvStream(undefined as never),
+                    /Cannot call json2csv on undefined\./
+                );
+
+                async function* invalidRecords() {
+                    yield null as never;
+                }
+
+                await assert.rejects(
+                    readStream(json2csvStream(invalidRecords())),
+                    /Data provided was not an array of documents\./
+                );
+            });
+
+            it('should include the Excel BOM for empty input when requested', async () => {
+                async function* records(): AsyncGenerator<object> {
+                    // No records
+                }
+
+                assert.equal(await readStream(json2csvStream(records(), { excelBOM: true })), '\ufeff');
+            });
+
+            it('should return an empty stream for empty input', async () => {
+                async function* records(): AsyncGenerator<object> {
+                    // No records
+                }
+
+                assert.equal(await readStream(json2csvStream(records())), '');
+            });
+        });
+
         describe('Default Options', () => {
             beforeEach(() => {
                 options = utils.deepCopy(defaultOptions);
@@ -941,6 +1127,19 @@ export function runTests() {
                 const expectedCsv = 'name\nBob';
 
                 assert.equal(csv, expectedCsv);
+            });
+
+            it('should prevent CSV injection inside array values', () => {
+                const csv = json2csv([{ values: ['=SUM(A1:A2)'] }], {
+                    expandNestedObjects: false,
+                    preventCsvInjection: true,
+                });
+
+                assert.equal(csv, 'values\n"[""SUM(A1:A2)""]"');
+            });
+
+            it('should preserve all fields when excludeKeys is undefined', () => {
+                assert.equal(json2csv([{ value: 1 }], { excludeKeys: undefined }), 'value\n1');
             });
 
             it('should left trim csv injection characters after leading whitespace if preventCsvInjection is specified', () => {

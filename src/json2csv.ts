@@ -287,7 +287,12 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
      * The `finalPass` parameter is used to trigger one last pass to ensure no more
      * arrays need to be expanded
      */
-    function unwindRecordsIfNecessary(params: Json2CsvParams, finalPass = false): Json2CsvParams {
+    function unwindRecordsIfNecessary(
+        params: Json2CsvParams,
+        finalPass = false,
+        fixedHeaderFields?: string[],
+        applyKeySelection = true
+    ): Json2CsvParams {
         if (options.unwindArrays) {
             // Unwind each document at each header field
             params.headerFields.forEach((headerField) => {
@@ -298,17 +303,18 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
 
             // Continue unwinding if any nested arrays remain
             if (stillNeedsUnwind(params)) {
-                return unwindRecordsIfNecessary(params, finalPass);
+                return unwindRecordsIfNecessary(params, finalPass, fixedHeaderFields, applyKeySelection);
             }
 
             // Run a final time in case the earlier unwinding exposed additional
             // arrays to unwind...
             if (!finalPass) {
-                return unwindRecordsIfNecessary(params, true);
+                return unwindRecordsIfNecessary(params, true, fixedHeaderFields, applyKeySelection);
             }
 
-            // If keys were provided, set the headerFields back to the provided keys after unwinding:
-            if (options.keys) {
+            if (fixedHeaderFields) {
+                params.headerFields = fixedHeaderFields;
+            } else if (options.keys && applyKeySelection) {
                 const userSelectedFields = convertKeysToHeaderFields();
                 params.headerFields = filterExcludedKeys(userSelectedFields);
             }
@@ -316,6 +322,21 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             return params;
         }
         return params;
+    }
+
+    function getUnwoundHeaderFields(data: object[], applyKeySelection = true) {
+        const params: Json2CsvParams = {
+            headerFields: retrieveHeaderFields(data),
+            records: data,
+            header: '',
+            recordString: '',
+        };
+
+        const unwound = unwindRecordsIfNecessary(params, false, undefined, applyKeySelection);
+
+        return applyKeySelection
+            ? unwound.headerFields
+            : processSchemas(getFieldNameList(unwound.records));
     }
 
     /**
@@ -485,13 +506,13 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
      * order depending on the provided options values and sends the generated CSV
      * back to the user
      */
-    function generateCsvFromComponents(params: Json2CsvParams) {
+    function generateCsvFromComponents(params: Json2CsvParams, includeHeader = true) {
         const header = params.header,
             records = params.recordString,
 
             // If we are prepending the header, then add an EOL, otherwise just return the records
-            csv = (options.excelBOM ? excelBOM : '') +
-                (options.prependHeader ? header + options.delimiter.eol : '') +
+            csv = (includeHeader && options.excelBOM ? excelBOM : '') +
+                (includeHeader && options.prependHeader ? header + options.delimiter.eol : '') +
                 records;
 
         return csv;
@@ -502,7 +523,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
     /**
      * Internally exported json2csv function
      */
-    function convert(data: object[]) {
+    function convert(data: object[], fixedHeaderFields?: string[], includeHeader = true) {
         // Single document, not an array
         if (!Array.isArray(data)) {
             data = [data]; // Convert to an array of the given document
@@ -510,21 +531,28 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
 
         // Retrieve the heading and then generate the CSV with the keys that are identified
         const headerFields = {
-            headerFields: retrieveHeaderFields(data),
+            headerFields: fixedHeaderFields && !options.unwindArrays
+                ? fixedHeaderFields
+                : retrieveHeaderFields(data),
             records: data,
             header: '',
             recordString: '',
         };
-        const unwinded = unwindRecordsIfNecessary(headerFields);
+        const unwinded = unwindRecordsIfNecessary(headerFields, false, fixedHeaderFields);
         const processed = processRecords(unwinded);
         const wrapped = wrapHeaderFields(processed);
         const trimmed = trimHeaderFields(wrapped);
         const generated = generateCsvHeader(trimmed);
 
-        return generateCsvFromComponents(generated);
+        return generateCsvFromComponents(generated, includeHeader);
     }
 
     return {
         convert,
+        getHeaderFields: retrieveHeaderFields,
+        getUnwoundHeaderFields,
+        getSchema(data: object[]) {
+            return processSchemas(getFieldNameList(data));
+        },
     };
 };
