@@ -179,6 +179,18 @@ export function runTests() {
                 assert.deepEqual(json, [{ h0: ',', h1: '', h2: '\n' }]);
             });
 
+            it('should preserve a lone wrap delimiter character as header or value', () => {
+                assert.deepEqual(csv2json('col\n"'), [{ col: '"' }]);
+                assert.deepEqual(csv2json('"\nx'), [{ '"': 'x' }]);
+                assert.deepEqual(csv2json('col\na"x'), [{ col: 'a"x' }]);
+                assert.deepEqual(csv2json('col\n"a"""'), [{ col: 'a"' }]);
+                assert.deepEqual(csv2json('col\n""'), [{ col: '' }]);
+                assert.deepEqual(csv2json('col\n""""'), [{ col: '"' }]);
+                assert.deepEqual(csv2json('col\n"""quoted"""'), [{ col: '"quoted"' }]);
+                assert.equal(utils.isStringRepresentation('"', defaultOptions), false);
+                assert.equal(utils.isStringRepresentation('""', defaultOptions), true);
+            });
+
             // Test case for #184
             it('should properly convert keys with escaped/nested dots in them', () => {
                 const json = csv2json(csvTestData.nestedDotKeys);
@@ -426,6 +438,18 @@ export function runTests() {
 
                     assert.deepEqual(csv2json(json2csv(records, { delimiter }), { delimiter }), records);
                 }
+            });
+
+            it('should preserve a lone custom wrap delimiter character', () => {
+                assert.deepEqual(csv2json('col\n\'', { delimiter: { wrap: '\'' } }), [{ col: '\'' }]);
+            });
+
+            it('should preserve numeric wrap delimiter literals as strings', () => {
+                const customOptions = { delimiter: { wrap: '1' } };
+                assert.deepStrictEqual(csv2json('col\n1', customOptions), [{ col: '1' }]);
+                assert.deepStrictEqual(csv2json('col\n1111', customOptions), [{ col: '1' }]);
+                assert.deepStrictEqual(csv2json('col\n2', customOptions), [{ col: 2 }]);
+                assert.strictEqual(utils.isStringRepresentation('1', utils.buildC2JOptions(customOptions)), false);
             });
 
             it('should use the provided end of line delimiter and still convert to json', () => {
