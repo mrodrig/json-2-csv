@@ -351,10 +351,18 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 return document;
             }
 
+            if (!headerField.value) {
+                // Match the setPath behavior for empty key paths - skip the field entirely
+                return document;
+            }
+
             try {
                 // Otherwise add the key and value to the document
                 return setPath(document, headerField.value, value);
             } catch (error) {
+                if (error instanceof RangeError) {
+                    throw error;
+                }
                 // Catch any errors where key paths are null or '' and continue
                 return document;
             }

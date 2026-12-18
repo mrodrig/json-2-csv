@@ -335,6 +335,16 @@ export function runTests() {
                 assert.deepEqual(json, [{ a: { b: { c: 1 } } }]);
             });
 
+            it('should propagate doc-path depth limit errors', () => {
+                const deepPath = Array(1001).fill('a').join('.');
+
+                assert.throws(() => csv2json(`${deepPath}\n1`), RangeError);
+            });
+
+            it('should skip empty nested header paths', () => {
+                assert.deepEqual(csv2json('a,,b\n1,2,3'), [{ a: 1, b: 3 }]);
+            });
+
             // Regression tests for review feedback on PR #300: trimming each
             //   dot-separated component would fold distinct literal keys such as
             //   'a . b' and 'a.b' into the same key and silently drop a value.
