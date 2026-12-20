@@ -232,6 +232,28 @@ export function runTests() {
                 const json = csv2json(csvTestData.fieldEolAtStart);
                 assert.deepEqual(json, jsonTestData.fieldEolAtStart);
             });
+
+            it('should handle a wrapped field that starts a record and begins with an EOL delimiter', () => {
+                assert.deepEqual(csv2json('a\n"\nabc"'), [{ a: '\nabc' }]);
+                assert.deepEqual(csv2json('a\n"\n"'), [{ a: '\n' }]);
+                assert.deepEqual(csv2json('a\n"\n\na"'), [{ a: '\n\na' }]);
+            });
+
+            it('should round-trip values that begin with an EOL delimiter', () => {
+                const records = [{ value: '\nabc' }, { value: '\n' }, { value: '\n\na' }];
+
+                assert.deepEqual(csv2json(json2csv(records)), records);
+            });
+
+            it('should only treat a wrap as opening when a closing wrap follows it', () => {
+                assert.deepEqual(csv2json('a\n"\nx'), [{ a: '"' }, { a: 'x' }]);
+                assert.deepEqual(csv2json('"\nx'), [{ '"': 'x' }]);
+            });
+
+            it('should handle a wrapped first field that begins with an EOL delimiter in a multi-column record', () => {
+                assert.deepEqual(csv2json('a,b\n"\nabc",x'), [{ a: '\nabc', b: 'x' }]);
+                assert.deepEqual(csv2json('a,b\nx,"\nabc"'), [{ a: 'x', b: '\nabc' }]);
+            });
         });
 
         describe('Error Handling', () => {
