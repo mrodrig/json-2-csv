@@ -95,6 +95,30 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             nextNChar,
             index = 0;
 
+        /**
+         * Returns true when the csv holds a wrap delimiter that closes a wrapped field: an unescaped
+         *   wrap followed by the field delimiter, the eol delimiter, or the end of the csv.
+         */
+        function hasClosingWrapDelimiter(from: number): boolean {
+            for (let position = from; position < csv.length; position++) {
+                if (csv[position] !== options.delimiter.wrap) {
+                    continue;
+                }
+                if (csv[position + 1] === options.delimiter.wrap) {
+                    // An escaped wrap pair is field content, so skip both characters.
+                    position += 1;
+                    continue;
+                }
+                if (position === lastCharacterIndex ||
+                    csv[position + 1] === options.delimiter.field ||
+                    utils.getNCharacters(csv, position + 1, eolDelimiterLength) === options.delimiter.eol) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         // Loop through each character in the line to identify where to split the values
         while (index < csv.length) {
             // Current character
@@ -192,13 +216,15 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                     index += eolDelimiterLength; // The loop increment moves past the last EOL character.
                 }
             } else if (index === stateVariables.startIndex && character === options.delimiter.wrap &&
+                charBefore !== options.delimiter.wrap &&
                 !stateVariables.insideWrapDelimiter &&
                 utils.getNCharacters(csv, index + 1, eolDelimiterLength) === options.delimiter.eol &&
-                csv.indexOf(options.delimiter.wrap, index + 1) !== -1) {
+                hasClosingWrapDelimiter(index + 1)) {
                 // A wrapped field that starts a record may itself begin with the EOL delimiter (ie. "\n*).
                 //   The EOL is field content, not the end of the record, as long as a closing wrap follows.
                 //   Without a closing wrap the wrap character is a literal value and is left to the
-                //   handling below.
+                //   handling below. The check on the preceding character keeps an escaped wrap pair
+                //   intact, so its second wrap is not read as an opening one.
 
                 stateVariables.insideWrapDelimiter = true;
                 stateVariables.parsingValue = true;
