@@ -248,6 +248,16 @@ export function runTests() {
             it('should only treat a wrap as opening when a closing wrap follows it', () => {
                 assert.deepEqual(csv2json('a\n"\nx'), [{ a: '"' }, { a: 'x' }]);
                 assert.deepEqual(csv2json('"\nx'), [{ '"': 'x' }]);
+                assert.deepEqual(csv2json('a\n"\nx"y'), [{ a: '"' }, { a: 'x"y' }]);
+                assert.deepEqual(csv2json('a\n"\nx\n"y'), [{ a: '"' }, { a: 'x' }, { a: '"y' }]);
+            });
+
+            it('should keep an escaped wrap pair intact when the field begins with the configured eol delimiter', () => {
+                const input = [{ a: ';";"x', b: 'y' }],
+                    options = { delimiter: { eol: ';"' } },
+                    csv = json2csv(input, options);
+
+                assert.deepEqual(csv2json(csv, options), input);
             });
 
             it('should handle a wrapped first field that begins with an EOL delimiter in a multi-column record', () => {
