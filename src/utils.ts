@@ -74,8 +74,8 @@ export function isStringRepresentation(fieldValue: string, options: DefaultJson2
         lastIndex = fieldValue.length - 1,
         lastChar = fieldValue[lastIndex];
 
-    // If the field starts and ends with a wrap delimiter
-    return firstChar === options.delimiter.wrap && lastChar === options.delimiter.wrap;
+    // If the field starts and ends with a wrap delimiter (at least two chars long)
+    return fieldValue.length >= 2 && firstChar === options.delimiter.wrap && lastChar === options.delimiter.wrap;
 }
 
 /**

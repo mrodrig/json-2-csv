@@ -160,7 +160,7 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                     index !== stateVariables.startIndex + 1 && !stateVariables.justParsedDoubleQuote)) {
                 // Otherwise if we reached the end of the line or csv (and current character is not a field delimiter)
 
-                const toIndex = index !== lastCharacterIndex || nextNChar === options.delimiter.eol || charBefore === options.delimiter.wrap ? index : undefined;
+                const toIndex = index !== lastCharacterIndex || nextNChar === options.delimiter.eol ? index : undefined;
 
                 // Retrieve the remaining value and add it to the split line list of values
                 splitLine.push(csv.substring(stateVariables.startIndex, toIndex));
@@ -377,10 +377,10 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
         const firstChar = fieldValue[0],
             lastIndex = fieldValue.length - 1,
             lastChar = fieldValue[lastIndex];
-        // If the field starts and ends with a wrap delimiter
-        if (firstChar === options.delimiter.wrap && lastChar === options.delimiter.wrap) {
-            // Handle the case where the field is just a pair of wrap delimiters 
-            return fieldValue.length <= 2 ? '' : fieldValue.substring(1, lastIndex);
+        // If the field starts and ends with distinct opening and closing wrap delimiters
+        if (fieldValue.length >= 2 && firstChar === options.delimiter.wrap && lastChar === options.delimiter.wrap) {
+            // Handle the case where the field is just a pair of wrap delimiters
+            return fieldValue.length === 2 ? '' : fieldValue.substring(1, lastIndex);
         }
         return fieldValue;
     }
@@ -420,7 +420,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
      */
     function parseValue(value: string) {
         try {
-            if (utils.isStringRepresentation(value, options) && !utils.isDateRepresentation(value)) {
+            const isWrapLiteral = Boolean(options.delimiter.wrap) && value === options.delimiter.wrap;
+            if ((isWrapLiteral || utils.isStringRepresentation(value, options)) && !utils.isDateRepresentation(value)) {
                 return value;
             }
 
