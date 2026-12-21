@@ -557,6 +557,22 @@ export function runTests() {
                 assert.deepEqual(csv2json(csv, options), input);
             });
 
+            it('should keep the record count of a file whose first record starts with a wrap followed by the eol', () => {
+                // No width is known on the first record, so the wrap is a literal character.
+                assert.deepStrictEqual(csv2json('"\n;"'), [{ '"': ';"' }]);
+                assert.deepStrictEqual(csv2json('"\nabc"'), [{ '"': 'abc"' }]);
+            });
+
+            it('should read a wrapped first field that begins with the eol delimiter when the record keeps the width', () => {
+                assert.deepStrictEqual(csv2json('x,y\n"\na,b",z'), [{ x: '\na,b', y: 'z' }]);
+            });
+
+            it('should leave a record whose width does not match the header alone', () => {
+                // The record after the wrap has two fields and the header has three, so the wrap is a literal.
+                assert.strictEqual(csv2json('a,b,c\n"\nabc",x').length, 2);
+                assert.strictEqual(csv2json('a,b,\n"\nabc",x').length, 2);
+            });
+
             it('should round-trip a value that begins with the eol delimiter and contains the field delimiter', () => {
                 const records = [{ a: '\nq,r' }];
 
@@ -589,6 +605,18 @@ export function runTests() {
                 const records = [{ a: '\n "x"' }, { a: '\n  "x"  ' }];
 
                 assert.deepEqual(csv2json(json2csv(records)), records);
+            });
+
+            it('should read a wrapped first field that begins with the eol delimiter in a record wider than the header', () => {
+                // A record may carry more fields than the header; the extra ones are dropped as they are
+                //   for any wide row, so the quoted reading only has to reach the header's width.
+                assert.deepStrictEqual(csv2json('a,b\n"\nq",y,z'), [{ a: '\nq', b: 'y' }]);
+                assert.deepStrictEqual(csv2json('"\nabc",x', { headerFields: ['a'] }), [{ a: '\nabc' }]);
+            });
+
+            it('should keep the literal reading for a record narrower than the header', () => {
+                assert.strictEqual(csv2json('a,b,c\n"\nx"\n1,2,3').length, 3);
+                assert.strictEqual(csv2json('a,b,\n"\nx",y').length, 2);
             });
 
             it('should keep a value that begins with the eol delimiter and is a double quoted string as text', () => {

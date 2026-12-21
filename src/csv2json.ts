@@ -105,11 +105,14 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
          *   rather than a rescan. An eol delimiter that begins with the wrap delimiter makes every
          *   record ask, and rescanning the rest of the csv there is quadratic in its length.
          */
+        let headerWidth = options.headerFields ? options.headerFields.length : -1;
+
         let unescapedWrapFrom: Int32Array | null = null;
         function firstUnescapedWrapFrom(from: number): number {
             let table = unescapedWrapFrom;
 
             if (table === null) {
+                // Four bytes per input character, built once and only when a record first asks.
                 table = new Int32Array(csv.length + 1);
                 table[csv.length] = -1;
                 for (let position = csv.length - 1; position >= 0; position--) {
@@ -147,7 +150,92 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
         function hasClosingWrapDelimiter(from: number): boolean {
             const position = firstUnescapedWrapFrom(from + eolDelimiterLength);
 
-            return position !== -1 && closesField(position);
+            if (position === -1 || !closesField(position)) {
+                return false;
+            }
+
+            // Until a width is known, on the first record of a file with no headerFields, refuse the
+            //   reading: there is nothing to check it against, and accepting it is how a stray quote
+            //   merged the records after it.
+            //
+            // A single column file has a width of one, so a stray quote at the start of a record and a
+            //   value that begins with the eol delimiter are the same bytes, and the field count cannot
+            //   tell them apart. The merge stands there: no rule separates them, and refusing the
+            //   reading would break the round trip the branch exists for.
+            // A record may carry more fields than the header, which the parser already drops, so the
+            //   quoted reading only needs to reach the header's width, not match it exactly. A record
+            //   that cannot reach it is missing fields, and the opening wrap is a literal character.
+            const width = recordWidthAfter(position);
+
+            return headerWidth > 0 && width >= headerWidth;
+        }
+
+        /**
+         * Returns the number of fields the record has when the field that closes at `closingPosition`
+         *   is its first one, or -1 when the rest of that record is not well formed.
+         *
+         * A well formed remainder is what tells a quoted field apart from a stray wrap: if the fields
+         *   after the closing wrap hold an unescaped wrap, or a quoted field never closes, then no
+         *   record was ever encoded that way, and the wrap that opened this field was a literal
+         *   character. The count stops at the first eol outside a wrap, so it never reads past the
+         *   record.
+         */
+        function recordWidthAfter(closingPosition: number): number {
+            let width = 1,
+                atFieldStart = true,
+                position = closingPosition + 1;
+
+            while (position < csv.length) {
+                const character = csv[position];
+
+                if (utils.getNCharacters(csv, position, eolDelimiterLength) === options.delimiter.eol) {
+                    break;
+                }
+                if (character === options.delimiter.field) {
+                    width += 1;
+                    atFieldStart = true;
+                    position += 1;
+                    continue;
+                }
+                if (atFieldStart && character === options.delimiter.wrap) {
+                    // A quoted field runs to the next wrap that is not part of an escaped pair.
+                    position += 1;
+                    let closed = false;
+
+                    while (position < csv.length) {
+                        if (csv[position] !== options.delimiter.wrap) {
+                            position += 1;
+                            continue;
+                        }
+                        if (csv[position + 1] === options.delimiter.wrap) {
+                            position += 2;
+                            continue;
+                        }
+                        position += 1;
+                        closed = true;
+                        break;
+                    }
+
+                    if (!closed) {
+                        return -1;
+                    }
+                    // A quoted field is followed by the field delimiter or the eol, never by more text.
+                    if (position < csv.length &&
+                        csv[position] !== options.delimiter.field &&
+                        utils.getNCharacters(csv, position, eolDelimiterLength) !== options.delimiter.eol) {
+                        return -1;
+                    }
+                    atFieldStart = false;
+                    continue;
+                }
+                if (character === options.delimiter.wrap) {
+                    return -1;
+                }
+                atFieldStart = false;
+                position += 1;
+            }
+
+            return width;
         }
 
         // Loop through each character in the line to identify where to split the values
@@ -184,6 +272,9 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 splitLine.push('');
 
                 // Finally, push the split line values into the lines array and clear the split line
+                if (headerWidth < 0) {
+                    headerWidth = splitLine.length;
+                }
                 lines.push(splitLine);
                 splitLine = [];
                 stateVariables.startIndex = index + eolDelimiterLength;
@@ -221,6 +312,9 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 splitLine.push(csv.substring(stateVariables.startIndex, toIndex));
 
                 // Finally, push the split line values into the lines array and clear the split line
+                if (headerWidth < 0) {
+                    headerWidth = splitLine.length;
+                }
                 lines.push(splitLine);
                 splitLine = [];
                 stateVariables.startIndex = index + eolDelimiterLength;
@@ -281,6 +375,7 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
 
                 stateVariables.insideWrapDelimiter = false;
                 stateVariables.parsingValue = false;
+                stateVariables.eolEnd = -1;
                 // Next iteration will substring, add the value to the line, and push the line onto the array of lines
             } else if (character === options.delimiter.wrap && index === stateVariables.startIndex) {
                 // An opening wrap may itself be followed by a field delimiter.
@@ -295,6 +390,7 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 stateVariables.startIndex = index + 2; // next value starts after the field delimiter
                 stateVariables.insideWrapDelimiter = false;
                 stateVariables.parsingValue = false;
+                stateVariables.eolEnd = -1;
             } else if (character === options.delimiter.wrap && charBefore === options.delimiter.field &&
                 !stateVariables.insideWrapDelimiter && stateVariables.parsingValue) {
                 // If we reached a wrap delimiter with a field delimiter after it (ie. ,"*)
