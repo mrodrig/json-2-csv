@@ -1,0 +1,76 @@
+{
+    "author": {
+        "name": "Mike Rodrigues",
+        "email": "rodrigues.mi@northeastern.edu"
+    },
+    "name": "json-2-csv",
+    "description": "A JSON to CSV and CSV to JSON converter that natively supports sub-documents and auto-generates the CSV heading.",
+    "version": "5.7.3",
+    "homepage": "https://mrodrig.github.io/json-2-csv",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/mrodrig/json-2-csv.git"
+    },
+    "bugs": {
+        "url": "https://github.com/mrodrig/json-2-csv/issues"
+    },
+    "main": "./lib/converter.js",
+    "types": "./lib/converter.d.ts",
+    "scripts": {
+        "build": "npm run lint && npm run test && npm run compile",
+        "compile": "tsc -p tsconfig.build.json",
+        "coverage": "nyc npm run test",
+        "lint": "eslint --ext .js,.ts src test",
+        "lint:fix": "eslint --fix --ext .js,.ts src test",
+        "prepublishOnly": "npm run build",
+        "test": "mocha -r ts-node/register test/index.ts"
+    },
+    "keywords": [
+        "json",
+        "to",
+        "csv",
+        "converter",
+        "export",
+        "json2csv",
+        "csv2json",
+        "parse",
+        "parser",
+        "json-2-csv",
+        "csv-2-json",
+        "cli"
+    ],
+    "dependencies": {
+        "deeks": "3.2.2",
+        "doc-path": "4.3.0"
+    },
+    "devDependencies": {
+        "@eslint/eslintrc": "3.3.7",
+        "@eslint/js": "10.0.1",
+        "@types/mocha": "10.0.10",
+        "@types/node": "22.19.15",
+        "@typescript-eslint/eslint-plugin": "8.75.0",
+        "@typescript-eslint/parser": "8.75.0",
+        "eslint": "10.17.0",
+        "eslint-import-resolver-typescript": "4.4.6",
+        "eslint-plugin-import-x": "4.19.0",
+        "mocha": "12.0.3",
+        "nyc": "18.0.0",
+        "ts-node": "10.9.2",
+        "typescript": "5.9.3"
+    },
+    "engines": {
+        "node": ">= 20.19.0"
+    },
+    "overrides": {
+        "glob": "15.0.3",
+        "uuid": "11.1.1",
+        "mocha": {
+            "minimatch": "11.0.12"
+        },
+        "test-exclude": {
+            "minimatch": "11.0.12"
+        }
+    },
+    "license": "MIT",
+    "sideEffects": false
+}

@@ -1,0 +1,15 @@
+# Coverage directory used by tools like istanbul
+coverage
+.nyc_output
+
+# Dependency directory
+node_modules
+
+# Users Environment Configurations
+.idea
+
+# Debug logs
+npm-debug.log
+
+# Built JavaScript files
+lib
