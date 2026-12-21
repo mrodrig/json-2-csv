@@ -9,7 +9,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
     const escapedWrapDelimiterRegex = new RegExp(utils.escapeRegExp(options.delimiter.wrap + options.delimiter.wrap), 'g'),
         unescapedWrapDelimiter = () => options.delimiter.wrap,
         excelBOMRegex = new RegExp('^' + excelBOM),
-        valueParserFn = options.parseValue && typeof options.parseValue === 'function' ? options.parseValue : JSON.parse;
+        valueParserFn = options.parseValue && typeof options.parseValue === 'function' ? options.parseValue : JSON.parse,
+        customValueParser = Boolean(options.parseValue) && typeof options.parseValue === 'function';
 
     /**
      * Trims the header key, if specified by the user via the provided options
@@ -489,7 +490,16 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
     function parseValue(value: string) {
         try {
             const isWrapLiteral = Boolean(options.delimiter.wrap) && value === options.delimiter.wrap;
-            if ((isWrapLiteral || utils.isStringRepresentation(value, options)) && !utils.isDateRepresentation(value)) {
+            // A value that begins with the eol delimiter and then a wrap is a quoted string that keeps its
+            //   leading whitespace, so it is returned as it is: reading it as json would drop both.
+            const trimmed = value.trim(),
+                isDoubleQuoted = trimmed.length >= 2 && trimmed[0] === '"' && trimmed[trimmed.length - 1] === '"',
+                isQuoted = utils.isStringRepresentation(value, options) ||
+                    Boolean(options.delimiter.eol) && value.startsWith(options.delimiter.eol) &&
+                    (utils.isStringRepresentation(trimmed, options) || isDoubleQuoted);
+            // A caller who supplies a parser decides what a value is, so the guards below, which keep the
+            //   built-in json detection from corrupting a quoted string, do not apply to it.
+            if (!customValueParser && (isWrapLiteral || isQuoted) && !utils.isDateRepresentation(value)) {
                 return value;
             }
 
