@@ -95,6 +95,41 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             nextNChar,
             index = 0;
 
+        /**
+         * Returns true when the csv holds a wrap delimiter that closes a wrapped field: an unescaped
+         *   wrap followed by the field delimiter, the eol delimiter, or the end of the csv. Escaped
+         *   wrap pairs are field content, so both characters are skipped.
+         *
+         * The answers are worked out once from the end of the csv and kept, one byte per character,
+         *   so a lookup is a comparison instead of a rescan. An eol delimiter that begins with the
+         *   wrap delimiter makes every record ask, and rescanning the rest of the csv there is
+         *   quadratic in its length.
+         */
+        let closingWrapFrom: Uint8Array | null = null;
+        function hasClosingWrapDelimiter(from: number): boolean {
+            let table = closingWrapFrom;
+
+            if (table === null) {
+                table = new Uint8Array(csv.length + 1);
+                for (let position = csv.length - 1; position >= 0; position--) {
+                    if (csv[position] !== options.delimiter.wrap) {
+                        table[position] = table[position + 1];
+                    } else if (csv[position + 1] === options.delimiter.wrap) {
+                        table[position] = table[position + 2] || 0;
+                    } else if (position === lastCharacterIndex ||
+                        csv[position + 1] === options.delimiter.field ||
+                        utils.getNCharacters(csv, position + 1, eolDelimiterLength) === options.delimiter.eol) {
+                        table[position] = 1;
+                    } else {
+                        table[position] = table[position + 1];
+                    }
+                }
+                closingWrapFrom = table;
+            }
+
+            return from >= 0 && from <= csv.length && table[from] === 1;
+        }
+
         // Loop through each character in the line to identify where to split the values
         while (index < csv.length) {
             // Current character
@@ -191,6 +226,20 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 if (utils.getNCharacters(csv, index + 1, eolDelimiterLength) === options.delimiter.eol) {
                     index += eolDelimiterLength; // The loop increment moves past the last EOL character.
                 }
+            } else if (index === stateVariables.startIndex && character === options.delimiter.wrap &&
+                charBefore !== options.delimiter.wrap &&
+                !stateVariables.insideWrapDelimiter &&
+                utils.getNCharacters(csv, index + 1, eolDelimiterLength) === options.delimiter.eol &&
+                hasClosingWrapDelimiter(index + 1)) {
+                // A wrapped field that starts a record may itself begin with the EOL delimiter (ie. "\n*).
+                //   The EOL is field content, not the end of the record, as long as a closing wrap follows.
+                //   Without a closing wrap the wrap character is a literal value and is left to the
+                //   handling below. The check on the preceding character keeps an escaped wrap pair
+                //   intact, so its second wrap is not read as an opening one.
+
+                stateVariables.insideWrapDelimiter = true;
+                stateVariables.parsingValue = true;
+                index += eolDelimiterLength;
             } else if (charBefore === options.delimiter.field && character === options.delimiter.wrap &&
                 !stateVariables.insideWrapDelimiter &&
                 utils.getNCharacters(csv, index + 1, eolDelimiterLength) === options.delimiter.eol) {

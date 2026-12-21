@@ -232,6 +232,38 @@ export function runTests() {
                 const json = csv2json(csvTestData.fieldEolAtStart);
                 assert.deepEqual(json, jsonTestData.fieldEolAtStart);
             });
+
+            it('should handle a wrapped field that starts a record and begins with an EOL delimiter', () => {
+                assert.deepEqual(csv2json('a\n"\nabc"'), [{ a: '\nabc' }]);
+                assert.deepEqual(csv2json('a\n"\n"'), [{ a: '\n' }]);
+                assert.deepEqual(csv2json('a\n"\n\na"'), [{ a: '\n\na' }]);
+            });
+
+            it('should round-trip values that begin with an EOL delimiter', () => {
+                const records = [{ value: '\nabc' }, { value: '\n' }, { value: '\n\na' }];
+
+                assert.deepEqual(csv2json(json2csv(records)), records);
+            });
+
+            it('should only treat a wrap as opening when a closing wrap follows it', () => {
+                assert.deepEqual(csv2json('a\n"\nx'), [{ a: '"' }, { a: 'x' }]);
+                assert.deepEqual(csv2json('"\nx'), [{ '"': 'x' }]);
+                assert.deepEqual(csv2json('a\n"\nx"y'), [{ a: '"' }, { a: 'x"y' }]);
+                assert.deepEqual(csv2json('a\n"\nx\n"y'), [{ a: '"' }, { a: 'x' }, { a: '"y' }]);
+            });
+
+            it('should keep an escaped wrap pair intact when the field begins with the configured eol delimiter', () => {
+                const input = [{ a: ';";"x', b: 'y' }],
+                    options = { delimiter: { eol: ';"' } },
+                    csv = json2csv(input, options);
+
+                assert.deepEqual(csv2json(csv, options), input);
+            });
+
+            it('should handle a wrapped first field that begins with an EOL delimiter in a multi-column record', () => {
+                assert.deepEqual(csv2json('a,b\n"\nabc",x'), [{ a: '\nabc', b: 'x' }]);
+                assert.deepEqual(csv2json('a,b\nx,"\nabc"'), [{ a: 'x', b: '\nabc' }]);
+            });
         });
 
         describe('Error Handling', () => {
@@ -511,6 +543,22 @@ export function runTests() {
                     csv = json2csv(input, options);
 
                 assert.deepEqual(csv2json(csv, options), input);
+            });
+
+            it('should parse a csv whose eol delimiter begins with the wrap delimiter in linear time', function () {
+                this.timeout(60000);
+
+                // Each record starts with a wrap followed by the eol delimiter, so every record asks
+                //   whether a closing wrap follows. The answer used to cost a rescan of the rest of
+                //   the csv, which is quadratic on a file of this shape.
+                const recordCount = 6000,
+                    csv = ('""x' + 'a'.repeat(100) + '"' + '"x').repeat(recordCount),
+                    startedAt = Date.now(),
+                    json = csv2json(csv, { delimiter: { eol: '"x' } }),
+                    elapsed = Date.now() - startedAt;
+
+                assert.strictEqual(json.length, recordCount * 2 - 1);
+                assert.ok(elapsed < 2000, `parsing ${csv.length} characters took ${elapsed}ms: the closing-wrap check is scanning the rest of the csv at every record`);
             });
 
             it('should preserve quoted values ending with a comma before a CRLF delimiter', () => {
