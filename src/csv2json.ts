@@ -85,7 +85,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 insideWrapDelimiter: false,
                 parsingValue: true,
                 justParsedDoubleQuote: false,
-                startIndex: 0
+                startIndex: 0,
+                eolEnd: -1
             };
 
         let splitLine = [],
@@ -94,6 +95,54 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             charAfter,
             nextNChar,
             index = 0;
+
+        /**
+         * Returns the position of the first wrap delimiter at or after `from` that is not part of an
+         *   escaped pair, or -1 when there is none.
+         *
+         * The wrap it finds may belong to a later record: the width check is what rejects that
+         *   reading. It stops at the end of the csv when no wrap follows.
+         */
+        function firstUnescapedWrapFrom(from: number): number {
+            let position = Math.max(from, 0);
+
+            while (position < csv.length) {
+                if (csv[position] !== options.delimiter.wrap) {
+                    position += 1;
+                    continue;
+                }
+                if (csv[position + 1] === options.delimiter.wrap) {
+                    position += 2;
+                    continue;
+                }
+                return position;
+            }
+
+            return -1;
+        }
+
+        /**
+         * Returns true when the wrap at `position` closes a field, that is when it is followed by the
+         *   field delimiter, the eol delimiter, or the end of the csv.
+         */
+        function closesField(position: number): boolean {
+            return position === lastCharacterIndex ||
+                csv[position + 1] === options.delimiter.field ||
+                utils.getNCharacters(csv, position + 1, eolDelimiterLength) === options.delimiter.eol;
+        }
+
+        /**
+         * Returns true when the eol delimiter that opens this field is followed by a wrap that closes
+         *   the field. The eol characters are field content, so the search starts after them. A wrap
+         *   that does not close a field means the opening wrap was a literal character, not a quoted
+         *   field: a field's content never holds an unescaped wrap, and reading one as content is how
+         *   a stray quote used to swallow the records that follow it.
+         */
+        function hasClosingWrapDelimiter(from: number): boolean {
+            const position = firstUnescapedWrapFrom(from + eolDelimiterLength);
+
+            return position !== -1 && closesField(position);
+        }
 
         // Loop through each character in the line to identify where to split the values
         while (index < csv.length) {
@@ -191,6 +240,21 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 if (utils.getNCharacters(csv, index + 1, eolDelimiterLength) === options.delimiter.eol) {
                     index += eolDelimiterLength; // The loop increment moves past the last EOL character.
                 }
+            } else if (index === stateVariables.startIndex && character === options.delimiter.wrap &&
+                charBefore !== options.delimiter.wrap && charAfter !== options.delimiter.wrap &&
+                !stateVariables.insideWrapDelimiter &&
+                utils.getNCharacters(csv, index + 1, eolDelimiterLength) === options.delimiter.eol &&
+                hasClosingWrapDelimiter(index + 1)) {
+                // A wrapped field that starts a record may itself begin with the EOL delimiter (ie. "\n*).
+                //   The EOL is field content, not the end of the record, as long as a closing wrap follows.
+                //   Without a closing wrap the wrap character is a literal value and is left to the
+                //   handling below. The check on the preceding character keeps an escaped wrap pair
+                //   intact, so its second wrap is not read as an opening one.
+
+                stateVariables.insideWrapDelimiter = true;
+                stateVariables.parsingValue = true;
+                // The eol characters are this field's content, so a wrap inside them cannot close it.
+                stateVariables.eolEnd = index + 1 + eolDelimiterLength;
             } else if (charBefore === options.delimiter.field && character === options.delimiter.wrap &&
                 !stateVariables.insideWrapDelimiter &&
                 utils.getNCharacters(csv, index + 1, eolDelimiterLength) === options.delimiter.eol) {
@@ -205,7 +269,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 stateVariables.justParsedDoubleQuote = true;
                 index += 1;
             } else if ((charBefore !== options.delimiter.wrap || stateVariables.justParsedDoubleQuote && charBefore === options.delimiter.wrap) &&
-                character === options.delimiter.wrap && utils.getNCharacters(csv, index + 1, eolDelimiterLength) === options.delimiter.eol) {
+                character === options.delimiter.wrap && index >= stateVariables.eolEnd &&
+                utils.getNCharacters(csv, index + 1, eolDelimiterLength) === options.delimiter.eol) {
                 // If we reach a wrap which is not preceded by a wrap delim and the next character is an EOL delim (ie. *"\n)
 
                 stateVariables.insideWrapDelimiter = false;
@@ -216,7 +281,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
 
                 stateVariables.insideWrapDelimiter = true;
                 stateVariables.parsingValue = true;
-            } else if (character === options.delimiter.wrap && charAfter === options.delimiter.field && stateVariables.insideWrapDelimiter) {
+            } else if (character === options.delimiter.wrap && charAfter === options.delimiter.field && stateVariables.insideWrapDelimiter &&
+                index >= stateVariables.eolEnd) {
                 // If we reached a wrap delimiter with a field delimiter after it (ie. *",)
 
                 splitLine.push(csv.substring(stateVariables.startIndex, index + 1));
@@ -235,6 +301,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 // If we run into an escaped quote (ie. "") skip past the second quote
 
                 index += 2;
+                // The flag describes the character that follows the skipped pair, and the loop tail that
+                //   would clear it does not run on this path.
                 stateVariables.justParsedDoubleQuote = true;
                 continue;
             } else if (character === options.delimiter.field && charBefore === options.delimiter.wrap &&
