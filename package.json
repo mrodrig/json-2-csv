@@ -40,7 +40,7 @@
         "cli"
     ],
     "dependencies": {
-        "deeks": "3.2.2",
+        "deeks": "3.2.3",
         "doc-path": "4.3.0"
     },
     "devDependencies": {
