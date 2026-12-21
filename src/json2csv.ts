@@ -204,53 +204,29 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         });
     }
 
-    function extractWildcardMatchKeys() {
-        if (!options.keys) return [];
-
-        return options.keys.flatMap(item => {
-            if (typeof item === 'string') {
-                // Exclude plain strings that were passed in options.keys
-                return [];
-            } else if (item?.wildcardMatch) {
-                // Return "field" value for objects with wildcardMatch: true
-                return item.field;
-            }
-            // Exclude other objects
-            return [];
-        });
-    }
+    // Keep the original selectors across passes: unwinding can reveal new nested fields.
+    const selectors = options.keys;
+    const keyStrings = convertKeysToHeaderFields();
 
     /**
      * Retrieve the headings for all documents and return it.
      * This checks that all documents have the same schema.
      */
     function retrieveHeaderFields(data: object[]) {
-        const wildcardMatchKeys = extractWildcardMatchKeys();
-        const keyStrings = convertKeysToHeaderFields();
         const fieldNames = getFieldNameList(data);
         const processed = processSchemas(fieldNames);
 
-        if (options.keys) {
-            options.keys = keyStrings;
-
-            const matchedKeys = keyStrings.flatMap((userProvidedKey) => {
-                // If this is not a wildcard matched key, then just return and include it in the resulting key list
-                if (!wildcardMatchKeys.includes(userProvidedKey)) {
+        if (selectors) {
+            const matchedKeys = keyStrings.flatMap((userProvidedKey, index) => {
+                const selector = selectors[index];
+                if (typeof selector === 'string' || !selector.wildcardMatch) {
                     return userProvidedKey;
                 }
 
-                // Otherwise, identify all detected keys that match with the provided wildcard key:
-                const matches = [];
-                const regex = new RegExp(`^${userProvidedKey}`);
-
-                for (const detectedKey of processed) {
-                    if (userProvidedKey === detectedKey || detectedKey.match(regex)) {
-                        matches.push(detectedKey);
-                    }
-                }
-                return matches;
+                return processed.filter((detectedKey) => detectedKey.startsWith(userProvidedKey));
             });
 
+            options.keys = matchedKeys;
             if (!options.unwindArrays) {
                 const filtered = filterExcludedKeys(matchedKeys);
 
