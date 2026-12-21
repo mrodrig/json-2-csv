@@ -557,6 +557,25 @@ export function runTests() {
                 assert.deepEqual(csv2json(csv, options), input);
             });
 
+            it('should keep the record count of a file whose first record starts with a wrap followed by the eol', () => {
+                // No width is known on the first record, so the wrap is a literal character.
+                assert.deepStrictEqual(csv2json('"\n;"'), [{ '"': ';"' }]);
+                assert.deepStrictEqual(csv2json('"\nabc"'), [{ '"': 'abc"' }]);
+            });
+
+            it('should read a wrapped first field that begins with the eol delimiter when the record keeps the width', () => {
+                assert.deepStrictEqual(csv2json('x,y\n"\na,b",z'), [{ x: '\na,b', y: 'z' }]);
+            });
+
+            it('should keep the literal reading for a record narrower than the header', () => {
+                // The record after the wrap cannot reach the header's width, so the wrap is a literal
+                //   character and the record is left as it was.
+                assert.strictEqual(csv2json('a,b,c\n"\nabc",x').length, 2);
+                assert.strictEqual(csv2json('a,b,\n"\nabc",x').length, 2);
+                assert.strictEqual(csv2json('a,b,c\n"\nx"\n1,2,3').length, 3);
+                assert.strictEqual(csv2json('a,b,\n"\nx",y').length, 2);
+            });
+
             it('should round-trip a value that begins with the eol delimiter and contains the field delimiter', () => {
                 const records = [{ a: '\nq,r' }];
 
@@ -589,6 +608,28 @@ export function runTests() {
                 const records = [{ a: '\n "x"' }, { a: '\n  "x"  ' }];
 
                 assert.deepEqual(csv2json(json2csv(records)), records);
+            });
+
+            it('should read a wrapped first field that begins with the eol delimiter in a record wider than the header', () => {
+                // A record may carry more fields than the header; the extra ones are dropped as they are
+                //   for any wide row, so the quoted reading only has to reach the header's width.
+                assert.deepStrictEqual(csv2json('a,b\n"\nq",y,z'), [{ a: '\nq', b: 'y' }]);
+                assert.deepStrictEqual(csv2json('"\nabc",x', { headerFields: ['a'] }), [{ a: '\nabc' }]);
+            });
+
+            it('should count a header that ends with the field delimiter without the implied field', () => {
+                // The split line holds an entry for the field implied by the trailing delimiter, so a
+                //   header that ends with the delimiter has one column fewer than that. The same row
+                //   under headerFields of the same width is the answer to match.
+                assert.deepStrictEqual(csv2json('a,b,\n"\nabc",x,y'), [{ a: '\nabc', b: 'x' }]);
+                assert.deepStrictEqual(csv2json('"\nabc",x,y', { headerFields: ['a', 'b', ''] }), [{ a: '\nabc', b: 'x' }]);
+                assert.deepStrictEqual(csv2json('a,b,,\n"\nabc",x,y,z'), [{ a: '\nabc', b: 'x' }]);
+                assert.deepStrictEqual(csv2json('"\nabc",x,y,z', { headerFields: ['a', 'b', '', ''] }), [{ a: '\nabc', b: 'x' }]);
+            });
+
+            it('should read a record whose last column is empty under a header that ends with the field delimiter', () => {
+                assert.deepStrictEqual(csv2json('a,b,\n"\nabc",x,'), [{ a: '\nabc', b: 'x' }]);
+                assert.deepStrictEqual(csv2json('"\nabc",x,', { headerFields: ['a', 'b', ''] }), [{ a: '\nabc', b: 'x' }]);
             });
 
             it('should keep a value that begins with the eol delimiter and is a double quoted string as text', () => {
@@ -649,17 +690,91 @@ export function runTests() {
                 assert.deepStrictEqual(byReference('a\n"x"'), [{ a: 'x' }]);
             });
 
-            it('should parse a large csv whose eol delimiter begins with the wrap delimiter', function () {
+            it('should answer the closing-wrap lookup once per record on a large csv', function () {
                 this.timeout(60000);
 
                 // Each record starts with a wrap followed by the eol delimiter, so every record asks
-                //   whether a closing wrap follows. The answer used to cost a rescan of the rest of
-                //   the csv, which is quadratic on a file of this shape.
+                //   whether a closing wrap follows. The eol here neither begins nor ends with the wrap,
+                //   which is what lets the question be asked at every record: an eol that begins with
+                //   the wrap is blocked by the character after the opening wrap, and one that ends with
+                //   it is blocked by the character before it. Every record is quoted, so a lookup that
+                //   does not run, or that answers far from the right position, changes the record count
+                //   this asserts. It does not pin the position itself: the values are long and the
+                //   closing wrap is distant, so a one-character shift leaves the count alone.
                 const recordCount = 6000,
-                    csv = ('""x' + 'a'.repeat(100) + '"' + '"x').repeat(recordCount),
-                    json = csv2json(csv, { delimiter: { eol: '"x' } });
+                    eol = ';x',
+                    record = '"' + eol + 'a'.repeat(100) + '",x',
+                    csv = 'a,b' + eol + (record + eol).repeat(recordCount - 1) + record,
+                    json = csv2json(csv, { delimiter: { eol } });
 
-                assert.strictEqual(json.length, recordCount * 2 - 1);
+                assert.strictEqual(json.length, recordCount);
+                assert.deepStrictEqual(json[0], { a: eol + 'a'.repeat(100), b: 'x' });
+            });
+
+            it('should read a quoted header field that begins with the eol delimiter', () => {
+                // On the header line there is no width to check against and no earlier record to merge
+                //   into, so the closing wrap only has to end the field, with a well formed remainder.
+                assert.deepStrictEqual(csv2json('"\ncol",b\nx,y'), [{ '\ncol': 'x', b: 'y' }]);
+                assert.deepStrictEqual(csv2json('"\ncol",b', { headerFields: ['\ncol', 'b'] }), [{ '\ncol': '\ncol', b: 'b' }]);
+                assert.deepStrictEqual(csv2json('"\ncol"\nx,y'), [{ '\ncol': 'x' }]);
+            });
+
+            it('should keep the records after a quoted header field whose remainder is malformed', () => {
+                // The closing wrap is followed by text before the next field delimiter, so the header
+                //   reading is refused and the wrap is a literal character. Reading it as the header
+                //   would swallow the records below it.
+                assert.strictEqual(csv2json('"\nid,name\n1,a\n2,"b"\n3,c').length, 4);
+                assert.strictEqual(csv2json('"\n1,a\n2,"b"\n3,c').length, 3);
+                assert.strictEqual(csv2json('"\na,b\n1,"x"\n2,3').length, 3);
+            });
+
+            it('should leave a header with nothing after it with no records', () => {
+                // A header line is not a record, and a header whose last field ends with the field
+                //   delimiter leaves an empty last column, not a record after it.
+                assert.deepStrictEqual(csv2json('"\ncol",b'), []);
+                assert.deepStrictEqual(csv2json('"\ncol"\n'), []);
+                assert.deepStrictEqual(csv2json('"\na",a,'), []);
+                assert.deepStrictEqual(csv2json('"\n1",a,'), []);
+                assert.deepStrictEqual(csv2json('"\ncol",b,'), []);
+                assert.deepStrictEqual(csv2json('"\n1a,\nb",1,'), []);
+                assert.deepStrictEqual(csv2json('"\na,  1\n,b 11", 11aa,'), []);
+                assert.deepStrictEqual(csv2json('"\n\na1 a1a,a11\n ",,b,'), []);
+            });
+
+            it('should not throw on a header line whose quoted field is followed by a bare wrap', () => {
+                // The remainder after the closing wrap is malformed, so the reading is refused and the
+                //   line is split literally. Without that refusal these two lines reach the record
+                //   parsing as a single quoted value and throw.
+                assert.deepStrictEqual(csv2json('"\n1","\n'), []);
+                assert.doesNotThrow(() => csv2json('"\n\nx","x""'));
+            });
+
+            it('should not leave a file whose records the header reading ate with no records', () => {
+                // The header line is a quoted field that spans the line break and the splitter stops before
+                //   the record below it, so the first pass reaches no record at all. Reading the file again
+                //   with the header reading refused returns one. Its keys are the header line read literally,
+                //   so this asserts that the record is there, not that the record is right.
+                assert.strictEqual(csv2json('"\n"\n"""').length, 1);
+                assert.strictEqual(csv2json('"\n"\n,a""').length, 1);
+                assert.strictEqual(csv2json('"\n\n"\n,"""').length, 2);
+            });
+
+            it('should keep a header line whose quoted field never closes as it is', () => {
+                assert.deepStrictEqual(csv2json('"\nabc'), [{ '"': 'abc' }]);
+                assert.strictEqual(csv2json('"\nid,name\n1,a\n2,"b"\n3,c').length, 4);
+                assert.strictEqual(csv2json('"\n1,a\n2,"b"\n3,c').length, 3);
+                assert.strictEqual(csv2json('"\na,b\n1,"x"\n2,3').length, 3);
+            });
+
+            it('should take the closing wrap at or after the position the lookup is asked about', () => {
+                // A wrap later in the file is not this field's closing wrap. A lookup that answers with
+                //   one of those instead merges these records into a single one, so this asserts the
+                //   three records the base commit returns.
+                assert.deepStrictEqual(csv2json('a,b\n"\nx"y\n1,"z",w'), [
+                    { a: '"', b: undefined },
+                    { a: 'x"y', b: undefined },
+                    { a: 1, b: 'z' }
+                ]);
             });
 
             it('should keep the records of a file whose first field is empty and whose eol begins with the wrap delimiter', () => {
