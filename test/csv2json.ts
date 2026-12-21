@@ -569,6 +569,86 @@ export function runTests() {
                 assert.deepEqual(csv2json(json2csv(records)), records);
             });
 
+            it('should round-trip values that end in an escaped pair before the closing wrap', () => {
+                const records = [{ a: '\n"x"' }, { a: '\n""' }, { a: '\n"q"r"' }];
+
+                assert.deepEqual(csv2json(json2csv(records)), records);
+            });
+
+            it('should keep the answer it had for a value whose only leading whitespace is not the eol delimiter', () => {
+                // The quoted-value check is gated on the eol prefix, so a value that merely starts with
+                //   whitespace is parsed as it was before.
+                assert.deepStrictEqual(csv2json('a\n "x"'), [{ a: 'x' }]);
+                assert.deepStrictEqual(csv2json('a\n  "1"'), [{ a: '1' }]);
+                assert.deepStrictEqual(csv2json('a\n\t"true"'), [{ a: 'true' }]);
+                assert.deepStrictEqual(csv2json('a\n 5'), [{ a: 5 }]);
+                assert.deepStrictEqual(csv2json('a\n "5"'), [{ a: '5' }]);
+            });
+
+            it('should round-trip a value that begins with the eol delimiter and has whitespace around the wrap', () => {
+                const records = [{ a: '\n "x"' }, { a: '\n  "x"  ' }];
+
+                assert.deepEqual(csv2json(json2csv(records)), records);
+            });
+
+            it('should keep a value that begins with the eol delimiter and is a double quoted string as text', () => {
+                // json detection reads a double quoted string whatever the configured wrap is, so a value
+                //   that opens with the eol delimiter keeps its quotes and its whitespace.
+                const single = { delimiter: { wrap: '\'' } };
+
+                for (const value of ['\n"x"', '\n"5"', '\n"a,b"', '\n\t"x"']) {
+                    assert.deepEqual(csv2json(json2csv([{ a: value }], single), single), [{ a: value }]);
+                }
+
+                const pipe = { delimiter: { wrap: '|' } };
+
+                assert.deepEqual(csv2json(json2csv([{ a: '\n"x"' }], pipe), pipe), [{ a: '\n"x"' }]);
+            });
+
+            it('should keep a mid-record field that begins with the eol delimiter and is a double quoted string', () => {
+                const single = { delimiter: { wrap: '\'' } };
+                const csv = 'a,b\nx,\'\n"y"\'';
+
+                assert.deepEqual(csv2json(csv, single), [{ a: 'x', b: '\n"y"' }]);
+            });
+
+            it('should leave the json detection alone for a value that does not begin with the eol delimiter', () => {
+                assert.deepEqual(csv2json('a\n"x"'), [{ a: 'x' }]);
+                assert.deepEqual(csv2json('a\n"x"', { delimiter: { wrap: '\'' } }), [{ a: 'x' }]);
+                assert.deepEqual(csv2json('a\n"\n[1,2]"'), [{ a: [1, 2] }]);
+                assert.deepEqual(csv2json('a\n{"k":1}'), [{ a: { k: 1 } }]);
+            });
+
+            it('should pass an eol-leading value to a custom parseValue function', () => {
+                const seen: string[] = [];
+                const parseValue = (value: string) => {
+                    seen.push(value);
+                    return `seen:${value}`;
+                };
+                const single = { delimiter: { wrap: '\'' }, parseValue };
+
+                assert.deepEqual(csv2json('a\n"\nabc"', { parseValue }), [{ a: 'seen:\nabc' }]);
+                assert.deepEqual(csv2json('a,b\nx,"\nabc"', { parseValue }), [{ a: 'seen:x', b: 'seen:\nabc' }]);
+                assert.deepEqual(csv2json('a\n"\n""x"""', { parseValue }), [{ a: 'seen:\n"x"' }]);
+                assert.deepEqual(csv2json('a\n\'\nabc\'', single), [{ a: 'seen:\nabc' }]);
+                assert.deepEqual(seen, ['\nabc', 'x', '\nabc', '\n"x"', '\nabc']);
+            });
+
+            it('should keep the built-in json detection when no parseValue is given', () => {
+                assert.deepEqual(csv2json('a\n"\n""x"""'), [{ a: '\n"x"' }]);
+                assert.deepEqual(csv2json('a\n"x"'), [{ a: 'x' }]);
+                assert.deepEqual(csv2json('a\n"x"', { parseValue: undefined }), [{ a: 'x' }]);
+            });
+
+            it('should treat a parseValue of JSON.parse the same as a function that calls it', () => {
+                const csvs = ['a\n"x"', 'a\n"\n""x"""', 'a\n{"k":1}', 'a\n"\n[1,2]"', 'a,b\nx,"\ny"'],
+                    byReference = (csv: string) => csv2json(csv, { parseValue: JSON.parse }),
+                    byCall = (csv: string) => csv2json(csv, { parseValue: (value: string) => JSON.parse(value) });
+
+                csvs.forEach((csv) => assert.deepStrictEqual(byReference(csv), byCall(csv)));
+                assert.deepStrictEqual(byReference('a\n"x"'), [{ a: 'x' }]);
+            });
+
             it('should parse a large csv whose eol delimiter begins with the wrap delimiter', function () {
                 this.timeout(60000);
 
