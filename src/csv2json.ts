@@ -97,26 +97,37 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
 
         /**
          * Returns true when the csv holds a wrap delimiter that closes a wrapped field: an unescaped
-         *   wrap followed by the field delimiter, the eol delimiter, or the end of the csv.
+         *   wrap followed by the field delimiter, the eol delimiter, or the end of the csv. Escaped
+         *   wrap pairs are field content, so both characters are skipped.
+         *
+         * The answers are worked out once from the end of the csv and kept, one byte per character,
+         *   so a lookup is a comparison instead of a rescan. An eol delimiter that begins with the
+         *   wrap delimiter makes every record ask, and rescanning the rest of the csv there is
+         *   quadratic in its length.
          */
+        let closingWrapFrom: Uint8Array | null = null;
         function hasClosingWrapDelimiter(from: number): boolean {
-            for (let position = from; position < csv.length; position++) {
-                if (csv[position] !== options.delimiter.wrap) {
-                    continue;
+            let table = closingWrapFrom;
+
+            if (table === null) {
+                table = new Uint8Array(csv.length + 1);
+                for (let position = csv.length - 1; position >= 0; position--) {
+                    if (csv[position] !== options.delimiter.wrap) {
+                        table[position] = table[position + 1];
+                    } else if (csv[position + 1] === options.delimiter.wrap) {
+                        table[position] = table[position + 2] || 0;
+                    } else if (position === lastCharacterIndex ||
+                        csv[position + 1] === options.delimiter.field ||
+                        utils.getNCharacters(csv, position + 1, eolDelimiterLength) === options.delimiter.eol) {
+                        table[position] = 1;
+                    } else {
+                        table[position] = table[position + 1];
+                    }
                 }
-                if (csv[position + 1] === options.delimiter.wrap) {
-                    // An escaped wrap pair is field content, so skip both characters.
-                    position += 1;
-                    continue;
-                }
-                if (position === lastCharacterIndex ||
-                    csv[position + 1] === options.delimiter.field ||
-                    utils.getNCharacters(csv, position + 1, eolDelimiterLength) === options.delimiter.eol) {
-                    return true;
-                }
+                closingWrapFrom = table;
             }
 
-            return false;
+            return from >= 0 && from <= csv.length && table[from] === 1;
         }
 
         // Loop through each character in the line to identify where to split the values
