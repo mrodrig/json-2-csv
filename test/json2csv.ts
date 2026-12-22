@@ -558,6 +558,36 @@ export function runTests() {
                 assert.equal(csv, csvTestData.nestedDotKeys.replace(/\\\./g, '.'));
             });
 
+            it('should match the final nested fields after unwinding arrays', () => {
+                const rows = [{
+                    id: 1,
+                    baz: [{ a: 'a', array: 'c' }, { a: 'd', array: 'f' }],
+                    bazXa: 'unrelated',
+                }];
+                const csv = json2csv(rows, {
+                    keys: [{ field: 'id', title: 'ID' }, { field: 'baz.a', wildcardMatch: true }],
+                    unwindArrays: true,
+                });
+                assert.equal(csv, 'ID,baz.a,baz.array\n1,a,c\n1,d,f');
+            });
+
+            it('should only expand the wildcard entry when the same field is also selected explicitly', () => {
+                const rows = [{ root: [{ id: 1, idx: 2 }] }];
+                const wildcard = { field: 'root.id', wildcardMatch: true };
+
+                assert.equal(json2csv(rows, { keys: ['root.id', wildcard], unwindArrays: true }),
+                    'root.id,root.id,root.idx\n1,1,2');
+                assert.equal(json2csv(rows, { keys: [wildcard, 'root.id'], unwindArrays: true }),
+                    'root.id,root.idx,root.id\n1,2,1');
+            });
+
+            it('should match a literal field prefix without unwinding arrays', () => {
+                const csv = json2csv([{ baz: { a: 'a', array: 'c' }, bazXa: 'unrelated' }], {
+                    keys: [{ field: 'baz.a', wildcardMatch: true }],
+                });
+                assert.equal(csv, 'baz.a,baz.array\na,c');
+            });
+
             // Test case for #247
             it('should not escape nested dots in keys with nested dots in them if turned off via the option', () => {
                 const csv = json2csv(jsonTestData.wildcardMatch, {
