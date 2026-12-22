@@ -45,6 +45,9 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
         } else {
             // Generate and return the heading keys
             const headerRow = lines[0];
+            if (!headerRow) {
+                return { lines, headerFields: [], recordLines: [] };
+            }
             headerFields = headerRow.map((headerKey, index) => ({
                 value: processHeaderKey(headerKey),
                 index
@@ -258,6 +261,17 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             // Next n characters, including the current character, where n = length(EOL delimiter)
             // This allows for the checking of an EOL delimiter when if it is more than a single character (eg. '\r\n')
             nextNChar = utils.getNCharacters(csv, index, eolDelimiterLength);
+
+            if (nextNChar === options.delimiter.eol && !stateVariables.insideWrapDelimiter &&
+                splitLine.length === 0 && stateVariables.startIndex === index) {
+                // Skip empty lines (zero characters between EOL delimiters) anywhere in the CSV.
+                stateVariables.startIndex = index + eolDelimiterLength;
+                stateVariables.parsingValue = true;
+                stateVariables.insideWrapDelimiter = false;
+                index += eolDelimiterLength;
+                stateVariables.justParsedDoubleQuote = false;
+                continue;
+            }
 
             if ((nextNChar === options.delimiter.eol && !stateVariables.insideWrapDelimiter ||
                 index === lastCharacterIndex) && charBefore === options.delimiter.field) {
