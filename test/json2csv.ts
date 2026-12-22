@@ -230,6 +230,46 @@ export function runTests() {
                 assert.equal(csv, testCsv);
             });
 
+            it('should wrap a field value that contains the end of line delimiter', () => {
+                const records = [{ name: 'Ann', note: 'x|y' }, { name: 'Bob', note: 'ok' }],
+                    delimiter = { eol: '|' };
+
+                const csv = json2csv(records, { delimiter });
+                assert.equal(csv, 'name,note|Ann,"x|y"|Bob,ok');
+                assert.deepEqual(csv2json(csv, { delimiter }), records);
+            });
+
+            it('should wrap a header that contains the end of line delimiter', () => {
+                const records = [{ 'a|b': 1, c: 2 }],
+                    delimiter = { eol: '|' };
+
+                const csv = json2csv(records, { delimiter });
+                assert.equal(csv, '"a|b",c|1,2');
+                assert.deepEqual(csv2json(csv, { delimiter }), records);
+            });
+
+            it('should only wrap a field value that contains the whole end of line delimiter when it is multiple characters', () => {
+                const records = [{ a: 'x<>y', b: '1 < 2' }, { a: 'z', b: '3 > 2' }],
+                    delimiter = { eol: '<>' };
+
+                const csv = json2csv(records, { delimiter });
+                assert.equal(csv, 'a,b<>"x<>y",1 < 2<>z,3 > 2');
+                assert.deepEqual(csv2json(csv, { delimiter }), records);
+            });
+
+            it('should wrap a field value once when it contains the end of line, field, and wrap delimiters', () => {
+                const records = [{ a: 'x|y,"z"', b: 'ok' }],
+                    delimiter = { eol: '|' };
+
+                const csv = json2csv(records, { delimiter });
+                assert.equal(csv, 'a,b|"x|y,""z""",ok');
+                assert.deepEqual(csv2json(csv, { delimiter }), records);
+            });
+
+            it('should not wrap a field value that contains "|" when it is not the end of line delimiter', () => {
+                assert.equal(json2csv([{ a: 'x|y' }]), 'a\nx|y');
+            });
+
             it('should include an excel byte order mark character at the beginning of the csv', () => {
                 const csv = json2csv(jsonTestData.assortedValues, {
                     excelBOM: true

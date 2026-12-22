@@ -432,13 +432,14 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             //   not interpreted as replacement patterns)
             fieldValue = fieldValue.replace(wrapDelimiterCheckRegex, () => wrapDelimiter + wrapDelimiter);
         }
-        // if the field contains a comma (field delimiter), quotation mark (wrap delimiter), line break, or CRLF
-        //   then enclose it in quotation marks (wrap delimiter)
+        // if the field contains a comma (field delimiter), quotation mark (wrap delimiter), line break, CRLF,
+        //   or the end of line delimiter, then enclose it in quotation marks (wrap delimiter)
         // when wrapAllFields is specified, every field is wrapped, even the ones which do not strictly
         //   require it per RFC 4180 (see https://github.com/mrodrig/json-2-csv/issues/281)
         if (options.wrapAllFields ||
             fieldValue.includes(options.delimiter.field) ||
             fieldValue.includes(options.delimiter.wrap) ||
+            fieldValue.includes(options.delimiter.eol) ||
             fieldValue.match(crlfSearchRegex) ||
             options.wrapBooleans && (fieldValue === 'true' || fieldValue === 'false')) {
             // wrap the field's value in a wrap delimiter (quotation marks by default)
