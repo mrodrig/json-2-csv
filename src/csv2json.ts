@@ -263,7 +263,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             nextNChar = utils.getNCharacters(csv, index, eolDelimiterLength);
 
             if (nextNChar === options.delimiter.eol && !stateVariables.insideWrapDelimiter &&
-                splitLine.length === 0 && stateVariables.startIndex === index) {
+                splitLine.length === 0 && stateVariables.startIndex === index &&
+                headerWidth !== 1) {
                 // Skip empty lines (zero characters between EOL delimiters) anywhere in the CSV.
                 stateVariables.startIndex = index + eolDelimiterLength;
                 stateVariables.parsingValue = true;

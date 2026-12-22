@@ -756,8 +756,7 @@ export function runTests() {
                 //   so this asserts that the record is there, not that the record is right.
                 assert.strictEqual(csv2json('"\n"\n"""').length, 1);
                 assert.strictEqual(csv2json('"\n"\n,a""').length, 1);
-                // The blank line between the first two newlines is now skipped rather than emitted as {"\"": ""}.
-                assert.strictEqual(csv2json('"\n\n"\n,"""').length, 1);
+                assert.strictEqual(csv2json('"\n\n"\n,"""').length, 2);
             });
 
             it('should keep a header line whose quoted field never closes as it is', () => {
@@ -878,6 +877,24 @@ export function runTests() {
                 assert.deepStrictEqual(csv2json('a\n""\n1\n'), [
                     { a: '' },
                     { a: 1 }
+                ]);
+                // Single-column CSVs encode empty values as bare blank lines, so keep them.
+                assert.deepStrictEqual(csv2json('a\nx\n\ny'), [
+                    { a: 'x' },
+                    { a: '' },
+                    { a: 'y' }
+                ]);
+                assert.deepStrictEqual(csv2json('a\n\nx'), [
+                    { a: '' },
+                    { a: 'x' }
+                ]);
+                assert.deepStrictEqual(csv2json('x\n\ny', { headerFields: ['a'] }), [
+                    { a: 'x' },
+                    { a: '' },
+                    { a: 'y' }
+                ]);
+                assert.deepStrictEqual(csv2json('\n\na,b\n1,2'), [
+                    { a: 1, b: 2 }
                 ]);
             });
 
