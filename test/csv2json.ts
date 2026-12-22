@@ -873,6 +873,25 @@ export function runTests() {
                 assert.deepStrictEqual(csv2json('a,b\n"\n"""'), [{ a: '\n"', b: undefined }]);
             });
 
+            // Test case for #316
+            it('should split a field at the delimiter that follows a wrap in the middle of the field', () => {
+                // A wrap in the middle of an unquoted field is a literal character, so the delimiter
+                //   after it splits the field rather than folding the rest of the line into one value.
+                assert.deepStrictEqual(csv2json('a,b,c\n"\nabc",x"y",zz'), [
+                    { a: '\nabc', b: 'x"y"', c: 'zz' }
+                ]);
+                assert.deepStrictEqual(csv2json('a,b\n5",x'), [{ a: '5"', b: 'x' }]);
+                assert.deepStrictEqual(csv2json('a\n5",x'), [{ a: '5"' }]);
+                assert.deepStrictEqual(csv2json('a,b\nx"y,z'), [{ a: 'x"y', b: 'z' }]);
+            });
+
+            it('should keep splitting at a delimiter that closes a quoted field', () => {
+                // The closing wrap still hands the value over, so these do not take the literal reading.
+                assert.deepStrictEqual(csv2json('a,b\n"x,y",z'), [{ a: 'x,y', b: 'z' }]);
+                assert.deepStrictEqual(csv2json('a,b\n"x""y",z'), [{ a: 'x"y', b: 'z' }]);
+                assert.deepStrictEqual(csv2json('a,b\n"\nx",y'), [{ a: '\nx', b: 'y' }]);
+            });
+
             it('should not swallow the records that follow a wrap that never closes a field', () => {
                 // A quoted field later in the file does not close this one, so the stray wrap is a literal.
                 assert.deepEqual(csv2json('a\n"\nx\n"y,z'), [{ a: '"' }, { a: 'x' }, { a: '"y,z' }]);
