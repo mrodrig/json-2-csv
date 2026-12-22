@@ -471,6 +471,13 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 splitLine.push(csv.substring(stateVariables.startIndex, index));
                 stateVariables.startIndex = index + 1;
             } else if (character === options.delimiter.field && charBefore === options.delimiter.wrap &&
+                charAfter !== options.delimiter.wrap && !stateVariables.insideWrapDelimiter &&
+                stateVariables.parsingValue) {
+                // A wrap in the middle of an unquoted field is a literal character, so a field delimiter
+                //   after it still splits the field (see #316).
+                splitLine.push(csv.substring(stateVariables.startIndex, index));
+                stateVariables.startIndex = index + 1;
+            } else if (character === options.delimiter.field && charBefore === options.delimiter.wrap &&
                 charAfter !== options.delimiter.wrap && !stateVariables.parsingValue) {
                 // If we reached a field delimiter, the previous character was a wrap delimiter, and the
                 //   next character is not a wrap delimiter (ie. ",*)

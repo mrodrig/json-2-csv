@@ -583,7 +583,7 @@ export function runTests() {
                 assert.deepStrictEqual(csv2json('a,b,\n"\nx",y'), [{ a: '\nx', b: 'y' }]);
                 assert.deepStrictEqual(csv2json('a,b,c\n"\nabc",x\n1,2,3'), [
                     { a: '"', b: undefined, c: undefined },
-                    { a: 'abc",x', b: undefined, c: undefined },
+                    { a: 'abc"', b: 'x', c: undefined },
                     { a: 1, b: 2, c: 3 }
                 ]);
             });
