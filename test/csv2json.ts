@@ -893,6 +893,10 @@ export function runTests() {
                     { a: '' },
                     { a: 'y' }
                 ]);
+                assert.deepStrictEqual(csv2json('x,y\n\nz,w', { headerFields: ['a'] }), [
+                    { a: 'x' },
+                    { a: 'z' }
+                ]);
                 assert.deepStrictEqual(csv2json('\n\na,b\n1,2'), [
                     { a: 1, b: 2 }
                 ]);
