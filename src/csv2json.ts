@@ -45,6 +45,9 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
         } else {
             // Generate and return the heading keys
             const headerRow = lines[0];
+            if (!headerRow) {
+                return { lines, headerFields: [], recordLines: [] };
+            }
             headerFields = headerRow.map((headerKey, index) => ({
                 value: processHeaderKey(headerKey),
                 index
@@ -104,7 +107,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
          * The wrap it finds may belong to a later record: the width check is what rejects that
          *   reading. It stops at the end of the csv when no wrap follows.
          */
-        let headerWidth = options.headerFields ? options.headerFields.length : -1;
+        let headerWidth = options.headerFields ? options.headerFields.length : -1,
+            physicalWidth = -1;
 
         // Whether the last recordWidthAfter call stopped at the end of the csv rather than at an eol.
         //   It is read only directly after a recordWidthAfter call in the same block, and the header
@@ -291,6 +295,18 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             // This allows for the checking of an EOL delimiter when if it is more than a single character (eg. '\r\n')
             nextNChar = utils.getNCharacters(csv, index, eolDelimiterLength);
 
+            if (nextNChar === options.delimiter.eol && !stateVariables.insideWrapDelimiter &&
+                splitLine.length === 0 && stateVariables.startIndex === index &&
+                physicalWidth !== 1) {
+                // Skip empty lines (zero characters between EOL delimiters) anywhere in the CSV.
+                stateVariables.startIndex = index + eolDelimiterLength;
+                stateVariables.parsingValue = true;
+                stateVariables.insideWrapDelimiter = false;
+                index += eolDelimiterLength;
+                stateVariables.justParsedDoubleQuote = false;
+                continue;
+            }
+
             if ((nextNChar === options.delimiter.eol && !stateVariables.insideWrapDelimiter ||
                 index === lastCharacterIndex) && charBefore === options.delimiter.field) {
                 // If we reached an EOL delimiter or the end of the csv and the previous character is a field delimiter...
@@ -317,6 +333,9 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 //   field delimiter has one column fewer than the split line holds.
                 if (headerWidth < 0) {
                     headerWidth = splitLine.length - 1;
+                }
+                if (physicalWidth < 0) {
+                    physicalWidth = splitLine.length - 1;
                 }
                 lines.push(splitLine);
                 splitLine = [];
@@ -357,6 +376,9 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 // Finally, push the split line values into the lines array and clear the split line
                 if (headerWidth < 0) {
                     headerWidth = splitLine.length;
+                }
+                if (physicalWidth < 0) {
+                    physicalWidth = splitLine.length;
                 }
                 lines.push(splitLine);
                 splitLine = [];

@@ -927,6 +927,70 @@ export function runTests() {
                 assert.deepEqual(json, [{ a: 1, b: '' }, { a: 'x', b: 'y' }]);
             });
 
+            it('should ignore blank lines in the middle of a CSV and blank-only inputs', () => {
+                assert.deepStrictEqual(csv2json('a,b,c\n1,2,3\n\n4,5,6\n'), [
+                    { a: 1, b: 2, c: 3 },
+                    { a: 4, b: 5, c: 6 }
+                ]);
+                assert.deepStrictEqual(csv2json('a,b\n1,2\n\n\n3,4\n'), [
+                    { a: 1, b: 2 },
+                    { a: 3, b: 4 }
+                ]);
+                assert.deepStrictEqual(csv2json('a,b\r\n1,2\r\n\r\n3,4\r\n', {
+                    delimiter: { eol: '\r\n' }
+                }), [
+                    { a: 1, b: 2 },
+                    { a: 3, b: 4 }
+                ]);
+                assert.deepStrictEqual(csv2json('a,b;,1,2;,;,3,4;,', {
+                    delimiter: { eol: ';,' }
+                }), [
+                    { a: 1, b: 2 },
+                    { a: 3, b: 4 }
+                ]);
+                assert.deepStrictEqual(csv2json('1,2\n\n3,4\n', {
+                    headerFields: ['a', 'b']
+                }), [
+                    { a: 1, b: 2 },
+                    { a: 3, b: 4 }
+                ]);
+                assert.deepStrictEqual(csv2json('\n\n'), []);
+                // Valid boundary controls: blank line inside a wrapped field, explicit empty fields, empty wrapped field.
+                assert.deepStrictEqual(csv2json('a,b\n"line1\n\nline2",2\n'), [
+                    { a: 'line1\n\nline2', b: 2 }
+                ]);
+                assert.deepStrictEqual(csv2json('a,b\n,\n1,2\n'), [
+                    { a: '', b: '' },
+                    { a: 1, b: 2 }
+                ]);
+                assert.deepStrictEqual(csv2json('a\n""\n1\n'), [
+                    { a: '' },
+                    { a: 1 }
+                ]);
+                // Single-column CSVs encode empty values as bare blank lines, so keep them.
+                assert.deepStrictEqual(csv2json('a\nx\n\ny'), [
+                    { a: 'x' },
+                    { a: '' },
+                    { a: 'y' }
+                ]);
+                assert.deepStrictEqual(csv2json('a\n\nx'), [
+                    { a: '' },
+                    { a: 'x' }
+                ]);
+                assert.deepStrictEqual(csv2json('x\n\ny', { headerFields: ['a'] }), [
+                    { a: 'x' },
+                    { a: '' },
+                    { a: 'y' }
+                ]);
+                assert.deepStrictEqual(csv2json('x,y\n\nz,w', { headerFields: ['a'] }), [
+                    { a: 'x' },
+                    { a: 'z' }
+                ]);
+                assert.deepStrictEqual(csv2json('\n\na,b\n1,2'), [
+                    { a: 1, b: 2 }
+                ]);
+            });
+
             it('should strip the excel byte order mark character, if specified, and convert to json', () => {
                 const json = csv2json(csvTestData.excelBOM, {
                     excelBOM: true
