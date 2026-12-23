@@ -74,6 +74,20 @@ export interface Csv2JsonOptions extends Omit<SharedConverterOptions, 'keys'> {
   keys?: string[];
 
   /**
+   * Specify the maximum number of records to convert, counted after `skip`.
+   * The header line is not counted as a record.
+   * If not specified, all of the remaining records are converted.
+   */
+  limit?: number;
+
+  /**
+   * Specify the number of records to skip before converting.
+   * The header line is not counted as a record.
+   * @default 0
+   */
+  skip?: number;
+
+  /**
    * Specify the header fields in the event that the CSV does not container a header line
    *
    * If you want to generate a nested object (ie. {info : {name: 'Mike'}}), then use `.` characters in the string to denote a nested field, like ['info.name']
@@ -208,8 +222,9 @@ export interface DefaultCsv2JsonOptions extends
   Pick<SharedConverterOptions, 'keys'>,
   Pick<Csv2JsonOptions, 'headerFields'>,
   Pick<Csv2JsonOptions, 'parseValue'>,
+  Pick<Csv2JsonOptions, 'limit' | 'skip'>,
   // Then extend the types with required fields and specific fields omitted:
-  Omit<Omit<Omit<Omit<BuiltCsv2JsonOptions, 'wrapBooleans'>, 'keys'>, 'headerFields'>, 'parseValue'> {}
+  Omit<BuiltCsv2JsonOptions, 'wrapBooleans' | 'keys' | 'headerFields' | 'parseValue' | 'limit' | 'skip'> {}
 
 export type FullCsv2JsonOptions = DefaultCsv2JsonOptions
 

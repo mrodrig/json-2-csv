@@ -228,6 +228,11 @@ Returns the JSON object array (`object[]`) or rejects with an `Error` if there w
     * Default: `null`
     * If you have a nested object (ie. `{info : {name: 'Mike'}}`), then set this to `['info.name']`
     * If you want all keys to be converted, then specify `null` or don't specify the option to utilize the default.
+  * `limit` - Number - Maximum number of records to convert, counted after `skip`. The header line is not counted as a record.
+    * Default: all records
+    * Use with `skip` to convert a CSV page by page. The whole CSV string is still parsed on every call.
+  * `skip` - Number - Number of records to skip before converting. The header line is not counted as a record.
+    * Default: `0`
   * `parseValue` - Function - Specify how `String` representations of field values should be parsed when converting back to JSON. This function is provided a single `String` and can return any value.
     * Default: `JSON.parse` - An attempt is made to convert the String back to its original value using `JSON.parse`.
   * `trimHeaderFields` - Boolean - Should the header fields be trimmed? 

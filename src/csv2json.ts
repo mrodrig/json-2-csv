@@ -537,6 +537,9 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             params.recordLines = params.lines.splice(1);
         }
 
+        const { skip = 0, limit } = options;
+        params.recordLines = params.recordLines.slice(skip, limit === undefined ? undefined : skip + limit);
+
         return params;
     }
 

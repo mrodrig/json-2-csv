@@ -352,6 +352,27 @@ export function runTests() {
         });
 
         describe('Custom Options', () => {
+            describe('skip and limit', () => {
+                const csv = 'a,b\n1,2\n3,4\n5,6';
+
+                it('should convert only the requested page of records', () => {
+                    assert.deepEqual(csv2json(csv, { skip: 1, limit: 1 }), [{ a: 3, b: 4 }]);
+                });
+
+                it('should convert the remaining records when only skip is set', () => {
+                    assert.deepEqual(csv2json(csv, { skip: 2 }), [{ a: 5, b: 6 }]);
+                });
+
+                it('should return nothing for a limit of 0 or a skip past the end', () => {
+                    assert.deepEqual(csv2json(csv, { limit: 0 }), []);
+                    assert.deepEqual(csv2json(csv, { skip: 10 }), []);
+                });
+
+                it('should not count a provided headerFields option as a skipped line', () => {
+                    assert.deepEqual(csv2json('1,2\n3,4', { headerFields: ['a', 'b'], limit: 1 }), [{ a: 1, b: 2 }]);
+                });
+            });
+
             beforeEach(() => {
                 options = utils.deepCopy(defaultOptions);
                 jsonTestData = utils.deepCopy(testJsonFiles);
