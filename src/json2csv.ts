@@ -145,7 +145,9 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                 return params;
             }
 
-            params.headerFields = params.headerFields.map(wrapFieldValueIfNecessary);
+            // Fields that only need wrapping because of a custom end of line delimiter are
+            //   also left for generateCsvHeader, for the same reason
+            params.headerFields = params.headerFields.map((field) => wrapFieldValueIfNecessary(field, false));
         }
         return params;
     }
@@ -162,8 +164,10 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                 let headerKey = field;
                 // When wrapAllFields is specified, header wrapping is deferred until after
                 //   trimming and title resolution; fields wrapped in wrapHeaderFields (i.e.
-                //   when wrapAllFields is not specified) never need wrapping again here
-                let needsWrap = options.wrapAllFields;
+                //   when wrapAllFields is not specified) never need wrapping again here.
+                //   Fields without a wrap delimiter were not wrapped there, but may still
+                //   contain a custom end of line delimiter
+                let needsWrap = options.wrapAllFields || !field.includes(options.delimiter.wrap);
 
                 // If a custom field title was provided for this field, use that
                 if (fieldTitleMapKeys.includes(field)) {
@@ -176,7 +180,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                     headerKey = headerKey.replace(/\\\./g, '.');
                 }
 
-                if (needsWrap) {
+                if (needsWrap && (options.wrapAllFields || includesEol(headerKey))) {
                     headerKey = wrapFieldValueIfNecessary(headerKey);
                 }
 
@@ -417,12 +421,22 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
     }
 
     /**
+     * Checks if a value would be split by the end of line delimiter. The delimiter is appended
+     * since a value may end with part of it, eg. "xa" followed by "aa"
+     */
+    function includesEol(fieldValue: string) {
+        const eol = options.delimiter.eol;
+        return (fieldValue + eol).indexOf(eol) < fieldValue.length;
+    }
+
+    /**
      * Escapes quotation marks in the field value, if necessary, and appropriately
      * wraps the record field value if it contains a comma (field delimiter),
      * quotation mark (wrap delimiter), or a line break (CRLF), or if the
-     * wrapAllFields option is enabled
+     * wrapAllFields option is enabled. The end of line delimiter is only checked
+     * for when checkEol is true
      */
-    function wrapFieldValueIfNecessary(fieldValue: string) {
+    function wrapFieldValueIfNecessary(fieldValue: string, checkEol = true) {
         const wrapDelimiter = options.delimiter.wrap;
 
         // eg. includes quotation marks (default delimiter)
@@ -439,7 +453,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         if (options.wrapAllFields ||
             fieldValue.includes(options.delimiter.field) ||
             fieldValue.includes(options.delimiter.wrap) ||
-            fieldValue.includes(options.delimiter.eol) ||
+            checkEol && includesEol(fieldValue) ||
             fieldValue.match(crlfSearchRegex) ||
             options.wrapBooleans && (fieldValue === 'true' || fieldValue === 'false')) {
             // wrap the field's value in a wrap delimiter (quotation marks by default)

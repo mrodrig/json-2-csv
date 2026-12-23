@@ -248,6 +248,52 @@ export function runTests() {
                 assert.deepEqual(csv2json(csv, { delimiter }), records);
             });
 
+            it('should use the fieldTitleMap title for a key that contains the end of line delimiter', () => {
+                const delimiter = { eol: '|' };
+
+                assert.equal(json2csv([{ 'a|b': 1 }], { delimiter, fieldTitleMap: { 'a|b': 'Account' } }), 'Account|1');
+                assert.equal(json2csv([{ 'a|b': 1 }], { delimiter, fieldTitleMap: { 'a|b': 'c|d' } }), '"c|d"|1');
+            });
+
+            it('should use the keys title for a key that contains the end of line delimiter', () => {
+                const csv = json2csv([{ 'a|b': 1 }], {
+                    delimiter: { eol: '|' },
+                    keys: [{ field: 'a|b', title: 'Account' }]
+                });
+                assert.equal(csv, 'Account|1');
+            });
+
+            it('should trim a header that contains the end of line delimiter before wrapping it', () => {
+                const csv = json2csv([{ ' a|b ': 1 }], {
+                    delimiter: { eol: '|' },
+                    trimHeaderFields: true
+                });
+                assert.equal(csv, '"a|b"|1');
+            });
+
+            it('should not wrap a trimmed header that does not contain the end of line delimiter', () => {
+                const csv = json2csv([{ ' true ': 1 }], { trimHeaderFields: true, wrapBooleans: true });
+                assert.equal(csv, 'true\n1');
+            });
+
+            it('should wrap a header once when it contains the end of line, field, and wrap delimiters', () => {
+                const records = [{ 'a|b,"c"': 1 }],
+                    delimiter = { eol: '|' };
+
+                const csv = json2csv(records, { delimiter });
+                assert.equal(csv, '"a|b,""c"""|1');
+                assert.deepEqual(csv2json(csv, { delimiter }), records);
+            });
+
+            it('should wrap a field value that ends with part of an end of line delimiter that overlaps itself', () => {
+                const records = [{ k: 'm', v: 'xa' }, { k: 'n', v: 'z' }],
+                    delimiter = { eol: 'aa' };
+
+                const csv = json2csv(records, { delimiter });
+                assert.equal(csv, 'k,vaam,"xa"aan,z');
+                assert.deepEqual(csv2json(csv, { delimiter }), records);
+            });
+
             it('should only wrap a field value that contains the whole end of line delimiter when it is multiple characters', () => {
                 const records = [{ a: 'x<>y', b: '1 < 2' }, { a: 'z', b: '3 > 2' }],
                     delimiter = { eol: '<>' };
