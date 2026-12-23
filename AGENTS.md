@@ -9,7 +9,8 @@
 
 ## Setup and commands
 
-- Use Node.js 20.19 or newer. CI tests Node.js 20, 22, 24, and 26.
+- For local development, use Node.js 22.13 or newer on the 22.x release line, or Node.js 24 or newer. These versions are compatible with the locked dependencies, including when npm enforces package engine requirements.
+- The CI matrix independently tests Node.js 20, 22, 24, and 26.
 - Install the locked dependencies with `npm ci`.
 - Run `npm test` for the Mocha suite.
 - Run `npm run lint` for ESLint.
