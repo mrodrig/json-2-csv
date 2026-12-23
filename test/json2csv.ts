@@ -1008,13 +1008,7 @@ export function runTests() {
                     preventCsvInjection: true
                 });
 
-                assert.equal(csv.includes('=SUM'), false);
-                assert.equal(csv.includes('+text'), false);
-                assert.equal(csv.includes('@alert'), false);
-                assert.match(csv, /SUM\(A1:A2\)/);
-                assert.match(csv, /text/);
-                assert.match(csv, /alert/);
-                assert.match(csv, /safe/);
+                assert.equal(csv, 'values\n"[""SUM(A1:A2)"",""text"",-10,[""alert"",""safe""]]"');
             });
 
             it('should not left trim a combination of csv injection characters if preventCsvInjection is not specified', () => {

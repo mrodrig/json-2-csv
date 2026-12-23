@@ -171,7 +171,7 @@ export function runTests() {
                     const nested = Array(100001).fill([1]);
                     const result = flatten(nested);
                     assert.equal(result.length, 100001);
-                    assert.equal(result[100000], 1);
+                    assert.deepStrictEqual(result, Array(100001).fill(1));
                 } finally {
                     if (flatDescriptor) {
                         Object.defineProperty(Array.prototype, 'flat', flatDescriptor);

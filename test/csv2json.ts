@@ -409,8 +409,16 @@ export function runTests() {
 
                 assert.equal(Object.prototype.hasOwnProperty.call(record, '__proto__'), true);
                 assert.equal(Object.getPrototypeOf(record) === Object.prototype, true);
+                assert.equal(record['__proto__'], 'safe');
                 assert.equal(record.constructor, 'safe2');
                 assert.equal(record.prototype, 'safe3');
+            });
+
+            it('should leave prototype-like headers absent with default nested path expansion', () => {
+                assert.deepEqual(
+                    csv2json('__proto__,constructor,prototype\nsafe,safe2,safe3'),
+                    [{}]
+                );
             });
 
             // Regression tests for review feedback on PR #300: trimming each
