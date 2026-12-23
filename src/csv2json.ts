@@ -743,7 +743,23 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
         return records;
     }
 
+    function getHeaderFields(data: string): HeaderField[] {
+        return retrieveHeading(splitLines(data)).headerFields;
+    }
+
+    function convertRecord(data: string, headerFields: HeaderField[]): object[] {
+        const lines = splitLines(data);
+
+        return transformRecordLines({
+            lines,
+            headerFields,
+            recordLines: lines,
+        });
+    }
+
     return {
         convert,
+        getHeaderFields,
+        convertRecord,
     };
 };

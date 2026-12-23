@@ -202,6 +202,23 @@ Returns the CSV `string` or rejects with an `Error` if there was an issue.
   * `preventCsvInjection` - Boolean - Should CSV injection be prevented by left trimming these characters, including when they appear after leading spaces: Equals (=), Plus (+), Minus (-), At (@), Tab (0x09), Carriage return (0x0D).
     * Default: `false`
 
+#### `json2csvStream(asyncIterable, options)` => `Readable`
+
+Converts an async iterable of JSON documents into a Node.js readable stream of CSV text. Documents are converted as they are received, so the complete input and output do not need to be held in memory at once. The stream observes backpressure from its consumer and emits the header with the first document.
+
+When `keys` is not specified, the header fields are inferred from the first document. Provide `keys` when later documents may contain additional fields. Set `checkSchemaDifferences` to `true` to reject documents with a different schema. CSV options are otherwise the same as for `json2csv`.
+
+```javascript
+import { createWriteStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import { json2csvStream } from 'json-2-csv';
+
+await pipeline(json2csvStream(records), createWriteStream('output.csv'));
+```
+
+`records` must be an async iterable of JSON documents, such as an object-mode readable stream or an async generator. For large JSON files, use an incremental JSON parser to provide the records rather than parsing the entire file into an array first.
+
+The stream may emit a valid prefix before a later input record fails. A pipeline does not roll back data already written to its destination. To preserve an existing export on failure, write to a temporary file and rename it into place only after the pipeline succeeds.
 
 #### `csv2json(csv, options)` => object[]
 
@@ -234,6 +251,22 @@ Returns the JSON object array (`object[]`) or rejects with an `Error` if there w
     * Default: `false`
   * `trimFieldValues` - Boolean - Should the field values be trimmed? 
     * Default: `false`
+
+#### `csv2jsonStream(asyncIterable, options)` => `Readable`
+
+Converts an async iterable of CSV text chunks into a Node.js object-mode readable stream that emits one JSON document per CSV record. Chunks may end anywhere, including in the middle of a quoted field, an escaped wrap delimiter, a multi-character EOL delimiter, or a UTF-8 character when byte chunks are supplied. The parser buffers only the current logical CSV record and observes backpressure from the consumer.
+
+By default, the first CSV record is used as the header. `headerFields` can be provided to parse CSV without a header row. The other options are the same as for `csv2json`.
+
+```javascript
+import { createReadStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import { csv2jsonStream } from 'json-2-csv';
+
+for await (const document of csv2jsonStream(createReadStream('input.csv'))) {
+  // Process each document as it is parsed.
+}
+```
 
 ### CLI
 Note: As of `3.5.8`, the command line interface functionality has been pulled out to a separate package. Please be sure to
