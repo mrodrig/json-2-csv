@@ -106,6 +106,11 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
          */
         let headerWidth = options.headerFields ? options.headerFields.length : -1;
 
+        // Whether the last recordWidthAfter call stopped at the end of the csv rather than at an eol.
+        //   It is read only directly after a recordWidthAfter call in the same block, and the header
+        //   path returns before that read, so it cannot hold a stale answer.
+        let recordEndsAtEof = false;
+
         function firstUnescapedWrapFrom(from: number): number {
             let position = Math.max(from, 0);
 
@@ -142,7 +147,16 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
          *   a stray quote used to swallow the records that follow it.
          */
         function hasClosingWrapDelimiter(from: number): boolean {
-            const position = firstUnescapedWrapFrom(from + eolDelimiterLength);
+            const eolEnd = from + eolDelimiterLength;
+            let position = firstUnescapedWrapFrom(from);
+
+            // The search starts with the eol characters because an eol that contains the wrap can put
+            //   a wrap straight after the opening one, and the pair it forms with the next character is
+            //   field content rather than a closing wrap (see #316). A wrap inside the eol cannot close
+            //   a field whose content starts with it, so the search continues past it.
+            while (position !== -1 && position < eolEnd) {
+                position = firstUnescapedWrapFrom(position + 1);
+            }
 
             if (position === -1 || !closesField(position)) {
                 return false;
@@ -176,6 +190,12 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             //   that cannot reach it is missing fields, and the opening wrap is a literal character.
             const width = recordWidthAfter(position);
 
+            // A record that ends with the file has no eol to count fields up to, and the record parsing
+            //   pads a short row, so such a record only has to be well formed (see #316).
+            if (recordEndsAtEof) {
+                return true;
+            }
+
             return headerWidth > 0 && width >= headerWidth;
         }
 
@@ -193,6 +213,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             let width = 1,
                 atFieldStart = true,
                 position = closingPosition + 1;
+
+            recordEndsAtEof = false;
 
             while (position < csv.length) {
                 const character = csv[position];
@@ -238,11 +260,21 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                     continue;
                 }
                 if (character === options.delimiter.wrap) {
-                    return -1;
+                    // A wrap in the middle of an unquoted field is a literal character, the same as it
+                    //   is when the record is parsed, so it does not make the record malformed (see
+                    //   #316). Without a header width to check the reading against, the header line
+                    //   keeps the stricter rule.
+                    if (headerWidth < 0) {
+                        return -1;
+                    }
+                    position += 1;
+                    continue;
                 }
                 atFieldStart = false;
                 position += 1;
             }
+
+            recordEndsAtEof = position >= csv.length;
 
             return width;
         }
@@ -412,8 +444,15 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 stateVariables.startIndex = index;
             } else if (character === options.delimiter.wrap && charAfter === options.delimiter.wrap && index !== stateVariables.startIndex) {
                 // If we run into an escaped quote (ie. "") skip past the second quote
-
-                index += 2;
+                // A pair that ends the csv is skipped by one instead of two when a record is in
+                //   progress: a wrap is open, a field is already on the line, or characters are already
+                //   in the current field. Stepping past the last character would leave the loop with
+                //   nothing to push the line it holds, and json2csv never ends its output with an eol,
+                //   so a record can end exactly this way (see #316). Otherwise the skip of two stands,
+                //   and the line the pair leaves behind keeps the reading it has today.
+                index += index + 1 === lastCharacterIndex &&
+                    (stateVariables.insideWrapDelimiter || splitLine.length > 0 ||
+                        index > stateVariables.startIndex) ? 1 : 2;
                 // The flag describes the character that follows the skipped pair, and the loop tail that
                 //   would clear it does not run on this path.
                 stateVariables.justParsedDoubleQuote = true;
@@ -429,6 +468,13 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 stateVariables.parsingValue) {
                 // If we reached a field delimiter and are not inside the wrap delimiters (ie. *,*)
 
+                splitLine.push(csv.substring(stateVariables.startIndex, index));
+                stateVariables.startIndex = index + 1;
+            } else if (character === options.delimiter.field && charBefore === options.delimiter.wrap &&
+                charAfter !== options.delimiter.wrap && !stateVariables.insideWrapDelimiter &&
+                stateVariables.parsingValue) {
+                // A wrap in the middle of an unquoted field is a literal character, so a field delimiter
+                //   after it still splits the field (see #316).
                 splitLine.push(csv.substring(stateVariables.startIndex, index));
                 stateVariables.startIndex = index + 1;
             } else if (character === options.delimiter.field && charBefore === options.delimiter.wrap &&
