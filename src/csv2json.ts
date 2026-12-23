@@ -656,8 +656,11 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
      * Main helper function to convert the CSV to the JSON document array
      */
     function transformRecordLines(params: Csv2JsonParams) {
+        const { skip = 0, limit } = options,
+            page = params.recordLines.slice(skip, limit === undefined ? undefined : skip + limit);
+
         // For each line, create the document and add it to the array of documents
-        return params.recordLines.reduce((generatedJsonObjects: object[], line: string[]) => {
+        return page.reduce((generatedJsonObjects: object[], line: string[]) => {
 
             line = line.map((fieldValue: string) => {
                 // Perform the necessary operations on each line
@@ -727,7 +730,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
         //   of this build, not a return to any earlier behaviour. A file whose header line ends with the
         //   field delimiter leaves nothing but that delimiter, and a file with a header and nothing after
         //   it leaves nothing at all, so neither reaches the second pass.
-        if (records.length === 0 && leftoverAfterSplit) {
+        // The check is on the lines before skip and limit, so an empty page does not trigger it.
+        if (lines.recordLines.length === 0 && leftoverAfterSplit) {
             refuseHeaderReading = true;
             try {
                 const fallbackSplit = splitLines(stripped),
