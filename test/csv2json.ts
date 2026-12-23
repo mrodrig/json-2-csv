@@ -401,6 +401,18 @@ export function runTests() {
                 assert.deepEqual(csv2json('a,,b\n1,2,3'), [{ a: 1, b: 3 }]);
             });
 
+            it('should preserve prototype-like header names as own literal properties', () => {
+                const json = csv2json('__proto__,constructor,prototype\nsafe,safe2,safe3', {
+                    expandNestedPaths: false
+                });
+                const record = json[0] as Record<string, unknown>;
+
+                assert.equal(Object.prototype.hasOwnProperty.call(record, '__proto__'), true);
+                assert.equal(Object.getPrototypeOf(record) === Object.prototype, true);
+                assert.equal(record.constructor, 'safe2');
+                assert.equal(record.prototype, 'safe3');
+            });
+
             // Regression tests for review feedback on PR #300: trimming each
             //   dot-separated component would fold distinct literal keys such as
             //   'a . b' and 'a.b' into the same key and silently drop a value.

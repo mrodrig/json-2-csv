@@ -1,10 +1,127 @@
 'use strict';
 import assert from 'assert';
-import { flatten } from '../src/utils';
+import {
+    arrayDifference,
+    buildC2JOptions,
+    buildJ2COptions,
+    computeSchemaDifferences,
+    deepCopy,
+    escapeRegExp,
+    flatten,
+    getNCharacters,
+    isDateRepresentation,
+    isEmptyField,
+    isError,
+    isInvalid,
+    isNumber,
+    isObject,
+    isString,
+    isStringRepresentation,
+    removeEmptyFields,
+    unique,
+    unwind,
+    validate
+} from '../src/utils';
+import { defaultJson2CsvOptions } from '../src/constants';
 import * as nestedFlatteningTestData from './data/json/nestedFlattening';
 
 export function runTests() {
     describe('utils', () => {
+        describe('option and value helpers', () => {
+            it('should escape regular expression metacharacters', () => {
+                assert.equal(escapeRegExp('a.b[0]+(x)?'), 'a\\.b\\[0\\]\\+\\(x\\)\\?');
+            });
+
+            it('should merge JSON-to-CSV options with defaults', () => {
+                const options = buildJ2COptions({
+                    delimiter: { field: ';', wrap: '', eol: '' },
+                    trimHeaderFields: true
+                });
+
+                assert.equal(options.delimiter.field, ';');
+                assert.equal(options.delimiter.wrap, '"');
+                assert.equal(options.delimiter.eol, '\n');
+                assert.equal(options.trimHeaderFields, true);
+            });
+
+            it('should merge CSV-to-JSON options with defaults', () => {
+                const apostrophe = String.fromCharCode(39);
+                const options = buildC2JOptions({
+                    delimiter: { field: '|', wrap: apostrophe, eol: '\r\n' },
+                    trimFieldValues: true
+                });
+
+                assert.equal(options.delimiter.field, '|');
+                assert.equal(options.delimiter.wrap, apostrophe);
+                assert.equal(options.delimiter.eol, '\r\n');
+                assert.equal(options.trimFieldValues, true);
+            });
+
+            it('should validate data and validation functions', () => {
+                const errors = { cannotCallOn: 'Cannot call converter on', dataCheckFailure: 'Invalid data.' };
+
+                assert.throws(() => validate(null, isObject, errors), /Cannot call converter on null/);
+                assert.throws(() => validate('not an object', isObject, errors), /Invalid data/);
+                assert.equal(validate({}, isObject, errors), true);
+            });
+
+            it('should identify wrapped strings, dates, numbers, and empty fields', () => {
+                assert.equal(isStringRepresentation('"value"', defaultJson2CsvOptions), true);
+                assert.equal(isStringRepresentation('"', defaultJson2CsvOptions), false);
+                assert.equal(isDateRepresentation('2026-12-23T04:55:41.188Z'), true);
+                assert.equal(isDateRepresentation('2026-12-23'), false);
+                assert.equal(isNumber('-10'), true);
+                assert.equal(isNumber('not-a-number'), false);
+                assert.equal(isEmptyField(undefined), true);
+                assert.equal(isEmptyField(null), true);
+                assert.equal(isEmptyField(''), true);
+                assert.equal(isEmptyField(false), false);
+            });
+
+            it('should deep copy values and remove empty fields', () => {
+                const source = { nested: { value: 1 } };
+                const copy = deepCopy(source);
+                copy.nested.value = 2;
+
+                assert.equal(source.nested.value, 1);
+                assert.deepEqual(removeEmptyFields([undefined, null, '', false, 0, 'value']), [false, 0, 'value']);
+            });
+
+            it('should return the requested characters and unwind nested arrays', () => {
+                assert.equal(getNCharacters('abcde', 2, 2), 'cd');
+                assert.deepEqual(unwind(
+                    [{ id: 1, tags: ['a', 'b'] }, { id: 2, tags: [] }],
+                    'tags'
+                ), [
+                    { id: 1, tags: 'a' },
+                    { id: 1, tags: 'b' },
+                    { id: 2, tags: '' }
+                ]);
+            });
+        });
+
+        describe('collection helpers', () => {
+            it('should compute schema differences symmetrically', () => {
+                assert.deepEqual(computeSchemaDifferences(['a', 'b'], ['b', 'c']), ['a', 'c']);
+                assert.deepEqual(arrayDifference(['a', 'b', 'c'], ['b']), ['a', 'c']);
+                assert.deepEqual(unique(['a', 'b', 'a', 'c']), ['a', 'b', 'c']);
+            });
+        });
+
+        describe('type helpers', () => {
+            it('should identify strings, objects, and invalid JSON parser results', () => {
+                assert.equal(isString('text'), true);
+                assert.equal(isString(1), false);
+                assert.equal(isObject({}), true);
+                assert.equal(isObject(null), true);
+                assert.equal(isError(new Error('failure')), true);
+                assert.equal(isError('failure'), false);
+                assert.equal(isInvalid(Infinity), true);
+                assert.equal(isInvalid(-Infinity), true);
+                assert.equal(isInvalid(42), false);
+            });
+        });
+
         describe('flatten()', () => {
             it('should flatten a nested array', (done) => {
                 const nested = [[1], [2], [3], [4], [5]],
@@ -19,6 +136,49 @@ export function runTests() {
                 const result = flatten(nestedFlatteningTestData.nested);
                 assert.deepEqual(result, nestedFlatteningTestData.expected);
                 done();
+            });
+
+            it('should use the reduce fallback when Array.prototype.flat is unavailable', () => {
+                const flatDescriptor = Object.getOwnPropertyDescriptor(Array.prototype, 'flat');
+
+                try {
+                    Object.defineProperty(Array.prototype, 'flat', {
+                        configurable: true,
+                        value: undefined,
+                        writable: true
+                    });
+
+                    assert.deepEqual(flatten([[1], [2, 3], [4]]), [1, 2, 3, 4]);
+                } finally {
+                    if (flatDescriptor) {
+                        Object.defineProperty(Array.prototype, 'flat', flatDescriptor);
+                    } else {
+                        delete (Array.prototype as { flat?: unknown }).flat;
+                    }
+                }
+            });
+
+            it('should exercise the chunk fallback for arrays over 100,000 entries', () => {
+                const flatDescriptor = Object.getOwnPropertyDescriptor(Array.prototype, 'flat');
+
+                try {
+                    Object.defineProperty(Array.prototype, 'flat', {
+                        configurable: true,
+                        value: undefined,
+                        writable: true
+                    });
+
+                    const nested = Array(100001).fill([1]);
+                    const result = flatten(nested);
+                    assert.equal(result.length, 100001);
+                    assert.equal(result[100000], 1);
+                } finally {
+                    if (flatDescriptor) {
+                        Object.defineProperty(Array.prototype, 'flat', flatDescriptor);
+                    } else {
+                        delete (Array.prototype as { flat?: unknown }).flat;
+                    }
+                }
             });
         });
     });
