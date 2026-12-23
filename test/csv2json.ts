@@ -368,6 +368,12 @@ export function runTests() {
                     assert.deepEqual(csv2json(csv, { skip: 10 }), []);
                 });
 
+                it('should not re-read the header when a page is empty', () => {
+                    const unclosed = '"\nh",b\n"x\n,';
+
+                    assert.deepEqual(csv2json(unclosed, { expandNestedPaths: false, skip: 1 }), []);
+                });
+
                 it('should not count a provided headerFields option as a skipped line', () => {
                     assert.deepEqual(csv2json('1,2\n3,4', { headerFields: ['a', 'b'], limit: 1 }), [{ a: 1, b: 2 }]);
                 });
