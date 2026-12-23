@@ -431,6 +431,14 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             //   (a function replacement is used so that "$" sequences in the wrap delimiter are
             //   not interpreted as replacement patterns)
             fieldValue = fieldValue.replace(wrapDelimiterCheckRegex, () => wrapDelimiter + wrapDelimiter);
+
+            // When the EOL is exactly two wrap delimiters, the standard escaping of a value that
+            //   begins with a wrap is indistinguishable from a field whose content begins with the
+            //   EOL. Add a second escaped pair as a marker so csv2json can preserve the round trip.
+            if (options.delimiter.eol === wrapDelimiter + wrapDelimiter &&
+                fieldValue.startsWith(wrapDelimiter)) {
+                fieldValue = wrapDelimiter + wrapDelimiter + fieldValue;
+            }
         }
         // if the field contains a comma (field delimiter), quotation mark (wrap delimiter), line break, or CRLF
         //   then enclose it in quotation marks (wrap delimiter)

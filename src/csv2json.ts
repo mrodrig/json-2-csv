@@ -17,7 +17,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
      */
     function processHeaderKey(headerKey: string) {
         const unwrapped = removeWrapDelimitersFromValue(headerKey);
-        headerKey = !options.headerFields && unwrapped !== headerKey ? unescapeWrapDelimiterInField(unwrapped) : unwrapped;
+        headerKey = !options.headerFields && unwrapped !== headerKey ?
+            decodeWrappedField(headerKey) : unwrapped;
         if (options.trimHeaderFields) {
             // In literal mode, dots are part of the key rather than path separators,
             //   so trimming each component would merge distinct headers into one key
@@ -381,7 +382,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 // A match immediately after the opening wrap is field content, not a record break.
                 (!stateVariables.insideWrapDelimiter ||
                     stateVariables.insideWrapDelimiter && charBefore === options.delimiter.wrap &&
-                    index !== stateVariables.startIndex + 1 && !stateVariables.justParsedDoubleQuote)) {
+                    index >= stateVariables.eolEnd && index !== stateVariables.startIndex + 1 &&
+                    !stateVariables.justParsedDoubleQuote)) {
                 // Otherwise if we reached the end of the line or csv (and current character is not a field delimiter)
 
                 const toIndex = index !== lastCharacterIndex ||
@@ -433,7 +435,10 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 stateVariables.insideWrapDelimiter = true;
                 stateVariables.parsingValue = true;
                 // The eol characters are this field's content, so a wrap inside them cannot close it.
-                stateVariables.eolEnd = index + 1 + eolDelimiterLength;
+                stateVariables.eolEnd = options.delimiter.eol ===
+                    options.delimiter.wrap + options.delimiter.wrap ?
+                    index + countLeadingWrapDelimiters(csv.substring(index)) :
+                    index + 1 + eolDelimiterLength;
             } else if (charBefore === options.delimiter.field && character === options.delimiter.wrap &&
                 !stateVariables.insideWrapDelimiter &&
                 utils.getNCharacters(csv, index + 1, eolDelimiterLength) === options.delimiter.eol) {
@@ -449,6 +454,7 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 index += 1;
             } else if ((charBefore !== options.delimiter.wrap || stateVariables.justParsedDoubleQuote && charBefore === options.delimiter.wrap) &&
                 character === options.delimiter.wrap && index >= stateVariables.eolEnd &&
+                (!stateVariables.insideWrapDelimiter || charAfter !== options.delimiter.wrap) &&
                 utils.getNCharacters(csv, index + 1, eolDelimiterLength) === options.delimiter.eol) {
                 // If we reach a wrap which is not preceded by a wrap delim and the next character is an EOL delim (ie. *"\n)
 
@@ -659,6 +665,60 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
     }
 
     /**
+     * Counts wrap delimiters at the beginning of a field.
+     */
+    function countLeadingWrapDelimiters(fieldValue: string) {
+        let count = 0,
+            position = 0;
+
+        while (fieldValue.substring(position, position + options.delimiter.wrap.length) === options.delimiter.wrap) {
+            count += 1;
+            position += options.delimiter.wrap.length;
+        }
+
+        return count;
+    }
+
+    /**
+     * Decodes a wrapped field, including the marker added by json2csv when the EOL is
+     *   exactly two wrap delimiters and the field begins with a wrap.
+     */
+    function decodeWrappedField(fieldValue: string) {
+        const leadingWrapCount = countLeadingWrapDelimiters(fieldValue),
+            unwrapped = removeWrapDelimitersFromValue(fieldValue);
+        let encodedQuoteCount = 0;
+
+        // json2csv adds an extra escaped pair to standard quote escaping. A field with text has
+        //   an odd leading-wrap count; a quote-only field has an even one.
+        if (options.delimiter.eol === options.delimiter.wrap + options.delimiter.wrap) {
+            if (leadingWrapCount >= 5 && leadingWrapCount % 2 === 1) {
+                encodedQuoteCount = (leadingWrapCount - 3) / 2;
+            } else if (leadingWrapCount >= 6 && leadingWrapCount % 2 === 0) {
+                encodedQuoteCount = (leadingWrapCount - 4) / 2;
+            }
+        }
+
+        if (encodedQuoteCount > 0) {
+            const restWithLeadingWrap = unwrapped.substring(encodedQuoteCount + 2),
+                leadingWrap = restWithLeadingWrap.substring(0, encodedQuoteCount),
+                rest = restWithLeadingWrap.substring(encodedQuoteCount);
+
+            return leadingWrap + unescapeWrapDelimiterInField(rest);
+        }
+
+        const startsWithEol = options.delimiter.eol === options.delimiter.wrap + options.delimiter.wrap &&
+            utils.isStringRepresentation(fieldValue, options) &&
+            fieldValue.substring(1, fieldValue.length - 1).startsWith(options.delimiter.eol);
+
+        if (startsWithEol) {
+            return options.delimiter.eol +
+                unescapeWrapDelimiterInField(unwrapped.substring(options.delimiter.eol.length));
+        }
+
+        return unescapeWrapDelimiterInField(unwrapped);
+    }
+
+    /**
      * Unescapes wrap delimiters by replacing duplicates with a single (eg. "" -> ")
      * This is done in order to parse RFC 4180 compliant CSV back to JSON
      */
@@ -675,19 +735,7 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
 
             line = line.map((fieldValue: string) => {
                 // Perform the necessary operations on each line
-                // When the EOL itself is a pair of wraps, preserve that pair as field content rather
-                //   than interpreting it as an escaped wrap.
-                const startsWithEol = options.delimiter.eol === options.delimiter.wrap + options.delimiter.wrap &&
-                    utils.isStringRepresentation(fieldValue, options) &&
-                    fieldValue.substring(1, fieldValue.length - 1).startsWith(options.delimiter.eol);
-
-                fieldValue = removeWrapDelimitersFromValue(fieldValue);
-                if (startsWithEol) {
-                    fieldValue = options.delimiter.eol +
-                        unescapeWrapDelimiterInField(fieldValue.substring(options.delimiter.eol.length));
-                } else {
-                    fieldValue = unescapeWrapDelimiterInField(fieldValue);
-                }
+                fieldValue = decodeWrappedField(fieldValue);
                 fieldValue = trimRecordValue(fieldValue);
 
                 return fieldValue;

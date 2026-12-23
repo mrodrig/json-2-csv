@@ -560,6 +560,22 @@ export function runTests() {
                 }), [{ a: '""abc' }]);
             });
 
+            it('should round-trip quote-leading values with a wrap-prefixed eol delimiter', () => {
+                const options = { delimiter: { eol: '""' } };
+
+                ['"', '""', '"abc', '""abc', '"abc"def', '""abc""def', '"""abc'].forEach((value) => {
+                    const csv = json2csv([{ a: value }], {
+                        ...options,
+                        prependHeader: false
+                    });
+
+                    assert.deepStrictEqual(csv2json(csv, {
+                        ...options,
+                        headerFields: ['a']
+                    }), [{ a: value }]);
+                });
+            });
+
             it('should preserve a record whose first quoted field begins with the configured eol delimiter', () => {
                 const input = [{ a: ';"x', b: 'y' }],
                     options = { delimiter: { eol: ';"' } },
