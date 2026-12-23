@@ -576,6 +576,15 @@ export function runTests() {
                 });
             });
 
+            it('should not recognize a marker in a malformed wrapped field', () => {
+                const json = csv2json('"'.repeat(7) + 'abc', {
+                    delimiter: { eol: '""' },
+                    headerFields: ['a']
+                });
+
+                assert.deepStrictEqual(json, [{ a: '"abc' }]);
+            });
+
             it('should preserve a record whose first quoted field begins with the configured eol delimiter', () => {
                 const input = [{ a: ';"x', b: 'y' }],
                     options = { delimiter: { eol: ';"' } },

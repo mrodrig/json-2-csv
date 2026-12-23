@@ -685,12 +685,13 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
      */
     function decodeWrappedField(fieldValue: string) {
         const leadingWrapCount = countLeadingWrapDelimiters(fieldValue),
-            unwrapped = removeWrapDelimitersFromValue(fieldValue);
+            unwrapped = removeWrapDelimitersFromValue(fieldValue),
+            isWrapped = utils.isStringRepresentation(fieldValue, options);
         let encodedQuoteCount = 0;
 
         // json2csv adds an extra escaped pair to standard quote escaping. A field with text has
         //   an odd leading-wrap count; a quote-only field has an even one.
-        if (options.delimiter.eol === options.delimiter.wrap + options.delimiter.wrap) {
+        if (isWrapped && options.delimiter.eol === options.delimiter.wrap + options.delimiter.wrap) {
             if (leadingWrapCount >= 5 && leadingWrapCount % 2 === 1) {
                 encodedQuoteCount = (leadingWrapCount - 3) / 2;
             } else if (leadingWrapCount >= 6 && leadingWrapCount % 2 === 0) {
@@ -707,7 +708,7 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
         }
 
         const startsWithEol = options.delimiter.eol === options.delimiter.wrap + options.delimiter.wrap &&
-            utils.isStringRepresentation(fieldValue, options) &&
+            isWrapped &&
             fieldValue.substring(1, fieldValue.length - 1).startsWith(options.delimiter.eol);
 
         if (startsWithEol) {
