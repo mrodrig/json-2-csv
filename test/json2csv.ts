@@ -1003,6 +1003,14 @@ export function runTests() {
                 assert.equal(csv, expectedCsv);
             });
 
+            it('should sanitize nested array values when preventCsvInjection is specified', () => {
+                const csv = json2csv([{ values: ['=SUM(A1:A2)', '+text', -10, ['@alert', 'safe']] }], {
+                    preventCsvInjection: true
+                });
+
+                assert.equal(csv, 'values\n"[""SUM(A1:A2)"",""text"",-10,[""alert"",""safe""]]"');
+            });
+
             it('should not left trim a combination of csv injection characters if preventCsvInjection is not specified', () => {
                 const originalValue = String.fromCharCode(9) + String.fromCharCode(13) + '=+-@Bob';
                 const csv = json2csv([{ name: originalValue }], {});
