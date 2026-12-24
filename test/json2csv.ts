@@ -317,18 +317,57 @@ export function runTests() {
             });
 
             it('should wrap fields when a custom eol delimiter is formed across a field boundary', () => {
+                const wideEmpty = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`c${i}`, '']));
+                const wideExpected = [
+                    Array.from({ length: 50 }, (_, i) => `c${i}`).join(','),
+                    ['', ...Array(49).fill('""')].join(','),
+                ].join(',,');
                 const cases = [
-                    { records: [{ a: 'xa', b: 'b' }], delimiter: { eol: 'a,b' } },
-                    { records: [{ a: 'x', b: 'b' }], delimiter: { eol: ',b' } },
-                    { records: [{ a: 'xa', b: 'b' }, { a: 'y', b: 'z' }], delimiter: { eol: 'a,b' } },
-                    { records: [{ a: 'xa', b: 'b' }], delimiter: { eol: 'a,' } },
-                    { records: [{ a: 'a', b: 'b', c: 'c' }], delimiter: { eol: 'a,b,c' } },
-                    { records: [{ a: 'x', b: '', c: 'y' }], delimiter: { eol: ',,' } },
-                    { records: [{ a: 'x', b: '' }], delimiter: { eol: ',,' } },
+                    {
+                        records: [{ a: 'xa', b: 'b' }],
+                        delimiter: { eol: 'a,b' },
+                        expected: '"a",ba,b"xa",b',
+                    },
+                    {
+                        records: [{ a: 'x', b: 'b' }],
+                        delimiter: { eol: ',b' },
+                        expected: 'a,"b",bx,"b"',
+                    },
+                    {
+                        records: [{ a: 'xa', b: 'b' }, { a: 'y', b: 'z' }],
+                        delimiter: { eol: 'a,b' },
+                        expected: '"a",ba,b"xa",ba,by,z',
+                    },
+                    {
+                        records: [{ a: 'xa', b: 'b' }],
+                        delimiter: { eol: 'a,' },
+                        expected: '"a",ba,"xa",b',
+                    },
+                    {
+                        records: [{ a: 'a', b: 'b', c: 'c' }],
+                        delimiter: { eol: 'a,b,c' },
+                        expected: '"a",b,ca,b,c"a",b,c',
+                    },
+                    {
+                        records: [{ a: 'x', b: '', c: 'y' }],
+                        delimiter: { eol: ',,' },
+                        expected: 'a,b,c,,x,"",y',
+                    },
+                    {
+                        records: [{ a: 'x', b: '' }],
+                        delimiter: { eol: ',,' },
+                        expected: 'a,b,,x,""',
+                    },
+                    {
+                        records: [wideEmpty],
+                        delimiter: { eol: ',,' },
+                        expected: wideExpected,
+                    },
                 ];
 
-                for (const { records, delimiter } of cases) {
+                for (const { records, delimiter, expected } of cases) {
                     const csv = json2csv(records, { delimiter });
+                    assert.equal(csv, expected);
                     assert.deepEqual(csv2json(csv, { delimiter }), records);
                 }
             });

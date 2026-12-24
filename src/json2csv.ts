@@ -489,71 +489,67 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             eol = options.delimiter.eol,
             wrap = options.delimiter.wrap;
 
-        let row = cells.map((c) => c.value).join(sep);
+        const row = cells.map((c) => c.value).join(sep);
         if (options.wrapAllFields || !wrap || !eol || cells.length <= 1 || (row + eol).indexOf(eol) >= row.length) {
             return row;
         }
 
-        for (let pass = 0; pass < cells.length; pass += 1) {
-            const spans: Array<{ start: number; end: number }> = [];
-            let cursor = 0;
-            for (const cell of cells) {
-                spans.push({ start: cursor, end: cursor + cell.value.length });
-                cursor += cell.value.length + sep.length;
-            }
-
-            // Build unquoted segments in row + eol; csv2json ignores EOL sequences inside wrapped cells.
-            const combined = row + eol;
-            const segments: Array<{ start: number; end: number }> = [];
-            let segStart = 0;
-            for (let i = 0; i < cells.length; i += 1) {
-                if (cells[i].wrapped) {
-                    if (spans[i].start > segStart) {
-                        segments.push({ start: segStart, end: spans[i].start });
-                    }
-                    segStart = spans[i].end;
-                }
-            }
-            if (combined.length > segStart) {
-                segments.push({ start: segStart, end: combined.length });
-            }
-
-            let matchPos = -1;
-            for (const seg of segments) {
-                const idx = combined.indexOf(eol, seg.start);
-                if (idx !== -1 && idx < row.length && idx + eol.length <= seg.end) {
-                    matchPos = idx;
-                    break;
-                }
-            }
-            if (matchPos === -1) {
-                break;
-            }
-
-            const matchEnd = matchPos + eol.length;
-            const targetIdx = cells.findIndex((cell, i) => {
-                if (cell.wrapped) {
-                    return false;
-                }
-                const { start, end } = spans[i];
-                if (end > matchPos && start < matchEnd) {
-                    return true;
-                }
-                return start === end && start > matchPos && start < matchEnd;
-            });
-            if (targetIdx === -1) {
-                break;
-            }
-
-            // Safe because unwrapped cells contain no wrap delimiter.
-            cells[targetIdx] = {
-                value: wrap + cells[targetIdx].value + wrap,
-                wrapped: true,
-            };
-            row = cells.map((c) => c.value).join(sep);
+        const spans: Array<{ start: number; end: number }> = [];
+        let cursor = 0;
+        for (const cell of cells) {
+            spans.push({ start: cursor, end: cursor + cell.value.length });
+            cursor += cell.value.length + sep.length;
         }
 
-        return row;
+        // Scan unquoted segments of row + eol once; csv2json ignores EOL sequences inside wrapped cells.
+        const combined = row + eol;
+        const wrappedFlags = new Array<boolean>(cells.length).fill(false);
+        let anyWrapped = false;
+        let segStart = 0;
+        let segFirstCell = 0;
+
+        for (let i = 0; i <= cells.length; i += 1) {
+            const isBoundary = i === cells.length || cells[i].wrapped;
+            if (!isBoundary) {
+                continue;
+            }
+            const segEnd = i === cells.length ? combined.length : spans[i].start;
+            let pos = segStart;
+            let cellCursor = segFirstCell;
+
+            while (pos < row.length && segEnd > pos) {
+                const idx = combined.indexOf(eol, pos);
+                if (idx === -1 || idx >= row.length || idx + eol.length > segEnd) {
+                    break;
+                }
+                const matchEnd = idx + eol.length;
+                while (cellCursor < i && spans[cellCursor].end <= idx) {
+                    cellCursor += 1;
+                }
+                if (cellCursor < i && spans[cellCursor].start < matchEnd) {
+                    wrappedFlags[cellCursor] = true;
+                    anyWrapped = true;
+                    pos = spans[cellCursor].end;
+                    cellCursor += 1;
+                } else {
+                    pos = idx + 1;
+                }
+            }
+
+            if (i < cells.length) {
+                segStart = spans[i].end;
+                segFirstCell = i + 1;
+            }
+        }
+
+        if (!anyWrapped) {
+            return row;
+        }
+
+        // Safe because unwrapped cells contain no wrap delimiter.
+        return cells
+            .map((cell, i) => (wrappedFlags[i] ? wrap + cell.value + wrap : cell.value))
+            .join(sep);
     }
 
     /** CSV COMPONENT COMBINER/FINAL PROCESSOR **/
