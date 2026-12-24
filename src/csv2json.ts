@@ -303,6 +303,9 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 options.delimiter.eol.startsWith(options.delimiter.wrap) &&
                 utils.getNCharacters(csv, index + 1, eolDelimiterLength) === options.delimiter.eol;
             const isOpeningWrapWithEol = index === stateVariables.startIndex &&
+                // Later fields have a dedicated opening-wrap path below, so only the first field
+                //   needs the record-width lookup that distinguishes a quoted EOL prefix from a record break.
+                splitLine.length === 0 &&
                 character === options.delimiter.wrap &&
                 charBefore !== options.delimiter.wrap &&
                 !stateVariables.insideWrapDelimiter &&
