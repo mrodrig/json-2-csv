@@ -569,6 +569,42 @@ export function runTests() {
                 assert.deepEqual(json, [{ a: '', b: ';"' }]);
             });
 
+            it('should preserve a wrapped field whose content starts with a wrap-prefixed eol delimiter', () => {
+                const options = { delimiter: { eol: '""' } };
+
+                assert.deepStrictEqual(csv2json('a\n"""abc"', options), [{ a: '""abc' }]);
+                assert.deepStrictEqual(csv2json('a\r\n"""abc"', options), [{ a: '""abc' }]);
+                assert.deepStrictEqual(csv2json('"""abc"', {
+                    ...options,
+                    headerFields: ['a']
+                }), [{ a: '""abc' }]);
+            });
+
+            it('should round-trip quote-leading values with a wrap-prefixed eol delimiter', () => {
+                const options = { delimiter: { eol: '""' } };
+
+                ['"', '""', '"abc', '""abc', '"abc"def', '""abc""def', '"""abc'].forEach((value) => {
+                    const csv = json2csv([{ a: value }], {
+                        ...options,
+                        prependHeader: false
+                    });
+
+                    assert.deepStrictEqual(csv2json(csv, {
+                        ...options,
+                        headerFields: ['a']
+                    }), [{ a: value }]);
+                });
+            });
+
+            it('should not recognize a marker in a malformed wrapped field', () => {
+                const json = csv2json('"'.repeat(7) + 'abc', {
+                    delimiter: { eol: '""' },
+                    headerFields: ['a']
+                });
+
+                assert.deepStrictEqual(json, [{ a: '"abc' }]);
+            });
+
             it('should preserve a record whose first quoted field begins with the configured eol delimiter', () => {
                 const input = [{ a: ';"x', b: 'y' }],
                     options = { delimiter: { eol: ';"' } },
