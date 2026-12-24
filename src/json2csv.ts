@@ -159,34 +159,39 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         // #185 - generate a keys list to avoid finding native Map() methods
         const fieldTitleMapKeys = Object.keys(options.fieldTitleMap);
 
-        params.header = params.headerFields
-            .map(function (field) {
-                let headerKey = field;
-                // When wrapAllFields is specified, header wrapping is deferred until after
-                //   trimming and title resolution; fields wrapped in wrapHeaderFields (i.e.
-                //   when wrapAllFields is not specified) never need wrapping again here.
-                //   Fields without a wrap delimiter were not wrapped there, but may still
-                //   contain a custom end of line delimiter
-                let needsWrap = options.wrapAllFields || !field.includes(options.delimiter.wrap);
+        const headerCells = params.headerFields.map(function (field) {
+            let headerKey = field;
+            // When wrapAllFields is specified, header wrapping is deferred until after
+            //   trimming and title resolution; fields wrapped in wrapHeaderFields (i.e.
+            //   when wrapAllFields is not specified) never need wrapping again here.
+            //   Fields without a wrap delimiter were not wrapped there, but may still
+            //   contain a custom end of line delimiter
+            let needsWrap = options.wrapAllFields || !field.includes(options.delimiter.wrap);
+            let wrapped = !options.wrapAllFields && field.includes(options.delimiter.wrap);
 
-                // If a custom field title was provided for this field, use that
-                if (fieldTitleMapKeys.includes(field)) {
-                    // Wrap the title the same way field names and record values are wrapped,
-                    // since a title may contain the field delimiter, wrap delimiter, or a line break.
-                    headerKey = wrapFieldValueIfNecessary(options.fieldTitleMap[field]);
-                    needsWrap = false;
-                } else if (!options.escapeHeaderNestedDots) {
-                    // Otherwise, if the user doesn't want nested dots in keys to be escaped, then unescape them
-                    headerKey = headerKey.replace(/\\\./g, '.');
-                }
+            // If a custom field title was provided for this field, use that
+            if (fieldTitleMapKeys.includes(field)) {
+                // Wrap the title the same way field names and record values are wrapped,
+                // since a title may contain the field delimiter, wrap delimiter, or a line break.
+                const result = wrapFieldValueWithMeta(options.fieldTitleMap[field]);
+                headerKey = result.value;
+                wrapped = result.wrapped;
+                needsWrap = false;
+            } else if (!options.escapeHeaderNestedDots) {
+                // Otherwise, if the user doesn't want nested dots in keys to be escaped, then unescape them
+                headerKey = headerKey.replace(/\\\./g, '.');
+            }
 
-                if (needsWrap && (options.wrapAllFields || includesEol(headerKey))) {
-                    headerKey = wrapFieldValueIfNecessary(headerKey);
-                }
+            if (needsWrap && (options.wrapAllFields || includesEol(headerKey))) {
+                const result = wrapFieldValueWithMeta(headerKey);
+                headerKey = result.value;
+                wrapped = result.wrapped;
+            }
 
-                return headerKey;
-            })
-            .join(options.delimiter.field);
+            return { value: headerKey, wrapped };
+        });
+
+        params.header = joinRowAndProtectEol(headerCells);
         return params;
     }
 
@@ -318,14 +323,12 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                 processedRecordData = recordFieldData.map((fieldValue) => {
                     fieldValue = trimRecordFieldValue(fieldValue);
                     fieldValue = preventCsvInjection(fieldValue);
-                    let stringified = customValueParser ? customValueParser(fieldValue, recordFieldValueToString) : recordFieldValueToString(fieldValue);
-                    stringified = wrapFieldValueIfNecessary(stringified);
-
-                    return stringified;
+                    const stringified = customValueParser ? customValueParser(fieldValue, recordFieldValueToString) : recordFieldValueToString(fieldValue);
+                    return wrapFieldValueWithMeta(stringified);
                 });
 
             // Join the record data by the field delimiter
-            return generateCsvRowFromRecord(processedRecordData);
+            return joinRowAndProtectEol(processedRecordData);
         }).join(options.delimiter.eol);
 
         return params;
@@ -436,8 +439,9 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
      * wrapAllFields option is enabled. The end of line delimiter is only checked
      * for when checkEol is true
      */
-    function wrapFieldValueIfNecessary(fieldValue: string, checkEol = true) {
+    function wrapFieldValueWithMeta(fieldValue: string, checkEol = true): { value: string; wrapped: boolean } {
         const wrapDelimiter = options.delimiter.wrap;
+        let wrapped = false;
 
         // eg. includes quotation marks (default delimiter)
         if (fieldValue.includes(options.delimiter.wrap)) {
@@ -466,16 +470,90 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             options.wrapBooleans && (fieldValue === 'true' || fieldValue === 'false')) {
             // wrap the field's value in a wrap delimiter (quotation marks by default)
             fieldValue = wrapDelimiter + fieldValue + wrapDelimiter;
+            wrapped = true;
         }
 
-        return fieldValue;
+        return { value: fieldValue, wrapped };
+    }
+
+    function wrapFieldValueIfNecessary(fieldValue: string, checkEol = true) {
+        return wrapFieldValueWithMeta(fieldValue, checkEol).value;
     }
 
     /**
-     * Generates the CSV record string by joining the field values together by the field delimiter
+     * Joins row cells by the field delimiter and wraps any unwrapped cell participating in
+     * an unquoted occurrence of a custom EOL delimiter that crosses a field boundary.
      */
-    function generateCsvRowFromRecord(recordFieldValues: string[]) {
-        return recordFieldValues.join(options.delimiter.field);
+    function joinRowAndProtectEol(cells: Array<{ value: string; wrapped: boolean }>): string {
+        const sep = options.delimiter.field,
+            eol = options.delimiter.eol,
+            wrap = options.delimiter.wrap;
+
+        let row = cells.map((c) => c.value).join(sep);
+        if (options.wrapAllFields || !wrap || !eol || cells.length <= 1 || (row + eol).indexOf(eol) >= row.length) {
+            return row;
+        }
+
+        for (let pass = 0; pass < cells.length; pass += 1) {
+            const spans: Array<{ start: number; end: number }> = [];
+            let cursor = 0;
+            for (const cell of cells) {
+                spans.push({ start: cursor, end: cursor + cell.value.length });
+                cursor += cell.value.length + sep.length;
+            }
+
+            // Build unquoted segments in row + eol; csv2json ignores EOL sequences inside wrapped cells.
+            const combined = row + eol;
+            const segments: Array<{ start: number; end: number }> = [];
+            let segStart = 0;
+            for (let i = 0; i < cells.length; i += 1) {
+                if (cells[i].wrapped) {
+                    if (spans[i].start > segStart) {
+                        segments.push({ start: segStart, end: spans[i].start });
+                    }
+                    segStart = spans[i].end;
+                }
+            }
+            if (combined.length > segStart) {
+                segments.push({ start: segStart, end: combined.length });
+            }
+
+            let matchPos = -1;
+            for (const seg of segments) {
+                const idx = combined.indexOf(eol, seg.start);
+                if (idx !== -1 && idx < row.length && idx + eol.length <= seg.end) {
+                    matchPos = idx;
+                    break;
+                }
+            }
+            if (matchPos === -1) {
+                break;
+            }
+
+            const matchEnd = matchPos + eol.length;
+            const targetIdx = cells.findIndex((cell, i) => {
+                if (cell.wrapped) {
+                    return false;
+                }
+                const { start, end } = spans[i];
+                if (end > matchPos && start < matchEnd) {
+                    return true;
+                }
+                return start === end && start > matchPos && start < matchEnd;
+            });
+            if (targetIdx === -1) {
+                break;
+            }
+
+            // Safe because unwrapped cells contain no wrap delimiter.
+            cells[targetIdx] = {
+                value: wrap + cells[targetIdx].value + wrap,
+                wrapped: true,
+            };
+            row = cells.map((c) => c.value).join(sep);
+        }
+
+        return row;
     }
 
     /** CSV COMPONENT COMBINER/FINAL PROCESSOR **/
