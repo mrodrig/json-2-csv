@@ -632,6 +632,46 @@ export function runTests() {
                 assert.equal(csv, csvTestData.excludeKeyPattern);
             });
 
+            it('should not exclude keys that only start with the same characters as an excluded string key', () => {
+                const csv = json2csv([{ id: 1, identifier: 'abc', name: 'foo' }], {
+                    excludeKeys: ['id']
+                });
+
+                assert.equal(csv, 'identifier,name\nabc,foo');
+            });
+
+            it('should exclude keys nested under an excluded string key, but not under a longer key', () => {
+                const rows = [{ arr: [{ a: 1 }], arrival: [{ a: 2 }] }];
+
+                ['arr', 'arr.', 'arr.a', 'ar+'].forEach((excludedKey) => {
+                    const csv = json2csv(rows, { expandArrayObjects: true, excludeKeys: [excludedKey] });
+                    assert.equal(csv, 'arrival.a\n2', `excludeKeys: ['${excludedKey}']`);
+                });
+            });
+
+            it('should exclude keys with nested dots in them under an excluded string key', () => {
+                const csv = json2csv([{ 'baz.a': 1, bazaar: 2 }], { excludeKeys: ['baz'] });
+
+                assert.equal(csv, 'bazaar\n2');
+            });
+
+            it('should exclude keys with nested dots in them under an excluded string key when expanding array objects', () => {
+                const csv = json2csv([{ arr: [{ 'baz.a': 1, bazaar: 2 }] }], {
+                    expandArrayObjects: true,
+                    excludeKeys: ['arr.baz']
+                });
+
+                assert.equal(csv, 'arr.bazaar\n2');
+            });
+
+            it('should still exclude keys by partial name with a RegExp', () => {
+                const csv = json2csv([{ id: 1, identifier: 'abc', name: 'foo' }], {
+                    excludeKeys: [/^id/]
+                });
+
+                assert.equal(csv, 'name\nfoo');
+            });
+
             // Test case for #245
             it('should not escape nested dots in keys with nested dots in them if turned on via the option', () => {
                 const csv = json2csv(jsonTestData.nestedDotKeys, { escapeHeaderNestedDots: true }); // Default option value
