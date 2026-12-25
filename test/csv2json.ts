@@ -1068,6 +1068,29 @@ export function runTests() {
                 assert.deepEqual(json, jsonTestData.trimmedFields);
             });
 
+            it('should trim the strings in an array that also holds other types of values', () => {
+                const data = [
+                    { a: [1, 2] },
+                    { a: [true, null, '  x  '] },
+                    { a: [{ b: 1 }, '  y'] },
+                    { a: [['z  ', 3], []] }
+                ];
+                assert.deepStrictEqual(csv2json(json2csv(data), { trimFieldValues: true }), [
+                    { a: [1, 2] },
+                    { a: [true, null, 'x'] },
+                    { a: [{ b: 1 }, 'y'] },
+                    { a: [['z', 3], []] }
+                ]);
+            });
+
+            it('should trim the strings in an array returned by a custom value parser', () => {
+                const json = csv2json('a\n1; x ;2', {
+                    trimFieldValues: true,
+                    parseValue: (value) => value.split(';').map((item) => Number(item) || item)
+                });
+                assert.deepStrictEqual(json, [{ a: [1, 'x', 2] }]);
+            });
+
             it('should select the exact decoded header when quoted names differ by one quote', () => {
                 const csv = '"a""b","a""""b"\nx,y';
                 assert.deepEqual(csv2json(csv, { keys: ['a"b'] }), [{ 'a"b': 'x' }]);
