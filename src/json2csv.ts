@@ -503,6 +503,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
 
         // Scan unquoted segments of row + eol once; csv2json ignores EOL sequences inside wrapped cells.
         const combined = row + eol;
+        let nextMatch = combined.indexOf(eol);
         const wrappedFlags = new Array<boolean>(cells.length).fill(false);
         let anyWrapped = false;
         let segStart = 0;
@@ -518,10 +519,13 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             let cellCursor = segFirstCell;
 
             while (pos < row.length && segEnd > pos) {
-                const idx = combined.indexOf(eol, pos);
-                if (idx === -1 || idx >= row.length || idx + eol.length > segEnd) {
+                if (nextMatch !== -1 && nextMatch < pos) {
+                    nextMatch = combined.indexOf(eol, pos);
+                }
+                if (nextMatch === -1 || nextMatch >= row.length || nextMatch + eol.length > segEnd) {
                     break;
                 }
+                const idx = nextMatch;
                 const matchEnd = idx + eol.length;
                 while (cellCursor < i && spans[cellCursor].end <= idx) {
                     cellCursor += 1;

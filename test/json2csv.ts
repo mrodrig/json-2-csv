@@ -322,6 +322,14 @@ export function runTests() {
                     Array.from({ length: 50 }, (_, i) => `c${i}`).join(','),
                     ['', ...Array(49).fill('""')].join(','),
                 ].join(',,');
+                const quotedThenEol = Object.fromEntries([
+                    ...Array.from({ length: 50 }, (_, i) => [`q${i}`, 'x,']),
+                    ['last', 'a\nb'],
+                ]);
+                const quotedThenEolExpected = [
+                    [...Array.from({ length: 50 }, (_, i) => `q${i}`), 'last'].join(','),
+                    [...Array(50).fill('"x,"'), '"a\nb"'].join(','),
+                ].join('\n');
                 const cases = [
                     {
                         records: [{ a: 'xa', b: 'b' }],
@@ -362,6 +370,11 @@ export function runTests() {
                         records: [wideEmpty],
                         delimiter: { eol: ',,' },
                         expected: wideExpected,
+                    },
+                    {
+                        records: [quotedThenEol],
+                        delimiter: {},
+                        expected: quotedThenEolExpected,
                     },
                 ];
 
