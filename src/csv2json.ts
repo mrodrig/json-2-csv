@@ -603,6 +603,23 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
     }
 
     /**
+     * Trims the strings in an array value and in the arrays nested in it, if specified by the
+     *   user via the options object. Values of any other type are kept as they are. The array is
+     *   always copied, since a custom value parser may return the same one again.
+     */
+    function trimArrayValues(values: unknown[]): unknown[] {
+        if (!options.trimFieldValues) {
+            return values.slice();
+        }
+        return values.map((value) => {
+            if (Array.isArray(value)) {
+                return trimArrayValues(value);
+            }
+            return typeof value === 'string' ? value.trim() : value;
+        });
+    }
+
+    /**
      * Create a JSON document with the given keys (designated by the CSV header)
      *   and the values (from the given line)
      * @returns {Object} created json document
@@ -774,7 +791,7 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
 
             // If the parsed value is an array, then we also need to trim record values, if specified
             if (Array.isArray(parsedJson)) {
-                return parsedJson.map(trimRecordValue);
+                return trimArrayValues(parsedJson);
             }
 
             return parsedJson;
