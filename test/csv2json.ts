@@ -1091,6 +1091,18 @@ export function runTests() {
                 assert.deepStrictEqual(json, [{ a: [1, 'x', 2] }]);
             });
 
+            it('should not share an array that a custom value parser returns more than once', () => {
+                const buffer: string[] = [];
+                const json = csv2json('a\nx\ny', {
+                    expandNestedPaths: false,
+                    parseValue: (value) => {
+                        buffer[0] = value;
+                        return buffer;
+                    }
+                });
+                assert.deepStrictEqual(json, [{ a: ['x'] }, { a: ['y'] }]);
+            });
+
             it('should select the exact decoded header when quoted names differ by one quote', () => {
                 const csv = '"a""b","a""""b"\nx,y';
                 assert.deepEqual(csv2json(csv, { keys: ['a"b'] }), [{ 'a"b': 'x' }]);
