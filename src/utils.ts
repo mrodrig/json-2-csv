@@ -130,18 +130,31 @@ export function getNCharacters(str: string, start: number, n: number) {
  */
 
 /**
+ * Retrieves the array stored at the provided path, or null if there is none.
+ * When the path leads through an array (eg. `a.b` when `a` is an array), evaluatePath
+ * collects the values of all of its items in a new array. That array is not part of
+ * the item, so it cannot be unwound - the array it leads through has to be instead.
+ */
+export function getStoredArray(item: unknown, fieldPath: string): unknown[] | null {
+    const value = evaluatePath(item, fieldPath);
+
+    // Collected values are in a different array on each call, a stored array is always the same one
+    return Array.isArray(value) && value === evaluatePath(item, fieldPath) ? value : null;
+}
+
+/**
  * Core function that unwinds an item at the provided path
  */
 function unwindItem(accumulator: unknown[], item: unknown, fieldPath: string) {
-    const valueToUnwind = evaluatePath(item, fieldPath);
+    const valueToUnwind = getStoredArray(item, fieldPath);
     let cloned = deepCopy(item);
 
-    if (Array.isArray(valueToUnwind) && valueToUnwind.length) {
+    if (valueToUnwind && valueToUnwind.length) {
         valueToUnwind.forEach((val) => {
             cloned = deepCopy(item);
             accumulator.push(setPath(cloned, fieldPath, val));
         });
-    } else if (Array.isArray(valueToUnwind) && valueToUnwind.length === 0) {
+    } else if (valueToUnwind) {
         // Push an empty string so the value is empty since there are no values
         setPath(cloned, fieldPath, '');
         accumulator.push(cloned);
