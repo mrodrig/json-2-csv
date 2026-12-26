@@ -53,12 +53,12 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 value: processHeaderKey(headerKey),
                 index
             }));
+        }
 
-            // If the user provided keys, filter the generated keys to just the user provided keys so we also have the key index
-            if (options.keys) {
-                const keys = options.keys; // TypeScript type checking work around to get it to recognize the option is not undefined
-                headerFields = headerFields.filter((headerKey) => keys.includes(headerKey.value));
-            }
+        // If the user provided keys, filter the header fields to just the user provided keys so we also have the key index
+        if (options.keys) {
+            const keys = options.keys; // TypeScript type checking work around to get it to recognize the option is not undefined
+            headerFields = headerFields.filter((headerKey) => keys.includes(headerKey.value));
         }
 
         return {
