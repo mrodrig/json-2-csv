@@ -330,6 +330,16 @@ export function runTests() {
                 assert.equal(csv, csvTestData.noHeader);
             });
 
+            it('should use the default for options that are explicitly undefined', () => {
+                const csv = json2csv([{ a: { b: 1 }, 'c.d': 2 }], {
+                    prependHeader: undefined,
+                    escapeHeaderNestedDots: undefined,
+                    expandNestedObjects: undefined
+                });
+                assert.equal(csv, json2csv([{ a: { b: 1 }, 'c.d': 2 }]));
+                assert.equal(csv, 'a.b,c\\.d\n1,2');
+            });
+
             it('should sort the header in the csv', () => {
                 const csv = json2csv(jsonTestData.assortedValues, {
                     sortHeader: true

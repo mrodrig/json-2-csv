@@ -44,6 +44,24 @@ export function runTests() {
                 assert.equal(options.trimHeaderFields, true);
             });
 
+            it('should ignore undefined JSON-to-CSV options so that defaults are kept', () => {
+                const options = buildJ2COptions({
+                    prependHeader: undefined,
+                    escapeHeaderNestedDots: undefined,
+                    expandNestedObjects: undefined
+                });
+
+                assert.equal(options.prependHeader, true);
+                assert.equal(options.escapeHeaderNestedDots, true);
+                assert.equal(options.expandNestedObjects, true);
+            });
+
+            it('should ignore undefined CSV-to-JSON options so that defaults are kept', () => {
+                const options = buildC2JOptions({ expandNestedPaths: undefined });
+
+                assert.equal(options.expandNestedPaths, true);
+            });
+
             it('should merge CSV-to-JSON options with defaults', () => {
                 const apostrophe = String.fromCharCode(39);
                 const options = buildC2JOptions({
