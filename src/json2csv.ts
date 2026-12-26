@@ -339,7 +339,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
 
         // If we have an array and it's either empty of full of empty values, then use an empty value representation
         if (!recordFieldValue.length || !filteredRecordFieldValue.length) {
-            return options.emptyFieldValue || '';
+            return options.emptyFieldValue ?? '';
         } else if (filteredRecordFieldValue.length === 1) {
             // Otherwise, we have an array of actual values...
             // Since we are expanding array objects, we will want to key in on values of objects.
