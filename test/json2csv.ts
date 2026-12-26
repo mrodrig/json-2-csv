@@ -546,6 +546,41 @@ export function runTests() {
                 assert.equal(csv, '"Price, USD",Qty\n100,2');
             });
 
+            it('should use the title of a field that has to be wrapped', () => {
+                const records = [{ 'price, USD': 100, 'say "hi"': 2, 'multi\nline': 3 }];
+
+                assert.equal(json2csv(records, {
+                    fieldTitleMap: { 'price, USD': 'Price', 'say "hi"': 'Greeting, short', 'multi\nline': 'Line' }
+                }), 'Price,"Greeting, short",Line\n100,2,3');
+                assert.equal(json2csv(records, {
+                    keys: [{ field: 'price, USD', title: 'Price' }, 'say "hi"']
+                }), 'Price,"say ""hi"""\n100,2');
+            });
+
+            it('should use the title of a trimmed field that has to be wrapped', () => {
+                const csv = json2csv([{ ' a,b ': 1 }], {
+                    fieldTitleMap: { 'a,b': 'Title' },
+                    trimHeaderFields: true
+                });
+                assert.equal(csv, 'Title\n1');
+            });
+
+            it('should use the fieldTitleMap title of a keys object without a title', () => {
+                const csv = json2csv([{ price: 100, qty: 2 }], {
+                    keys: [{ field: 'price' }, 'qty'],
+                    fieldTitleMap: { price: 'Price', qty: 'Qty' }
+                });
+                assert.equal(csv, 'Price,Qty\n100,2');
+            });
+
+            it('should unescape dots in a keys object without a title when escapeHeaderNestedDots is false', () => {
+                const csv = json2csv([{ 'a.b': 1, 'c.d, e': 2 }], {
+                    keys: [{ field: 'a\\.b' }, { field: 'c\\.d, e' }],
+                    escapeHeaderNestedDots: false
+                });
+                assert.equal(csv, 'a.b,"c.d, e"\n1,2');
+            });
+
             it('should exclude specified keys from the output', () => {
                 // Change the features array to be empty
                 const updatedCsvPerOptions = csvTestData.arrayObjects.replace('features.cons,', '')
