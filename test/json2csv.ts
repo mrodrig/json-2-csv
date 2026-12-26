@@ -351,6 +351,13 @@ export function runTests() {
                 assert.equal(csv, csvTestData.trimmedHeader);
             });
 
+            it('should keep the whitespace around a dot in a key when trimming the header fields', () => {
+                const csv = json2csv([{ ' No. of items ': 3, ' address ': { ' St. Name ': 'Main' } }], {
+                    trimHeaderFields: true
+                });
+                assert.equal(csv, 'No\\. of items,address.St\\. Name\n3,Main');
+            });
+
             it('should trim the field values when specified', () => {
                 const csv = json2csv(jsonTestData.trimFields, {
                     trimFieldValues: true

@@ -109,6 +109,16 @@ export function removeEmptyFields(fields: unknown[]) {
 }
 
 /**
+ * Helper function that trims each component of a key path. An escaped dot is part of
+ *   the key it appears in, so the whitespace around it is kept.
+ */
+export function trimKeyPath(keyPath: string) {
+    return keyPath.split(/(?<!\\)\./)
+        .map((component) => component.trim())
+        .join('.');
+}
+
+/**
  * Helper function that retrieves the next n characters from the start index in
  *   the string including the character at the start index. This is used to
  *   check if are currently at an EOL value, since it could be multiple

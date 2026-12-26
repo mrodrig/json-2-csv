@@ -1061,6 +1061,13 @@ export function runTests() {
                 assert.deepEqual(json, jsonTestData.trimmedHeader);
             });
 
+            it('should keep the whitespace around an escaped dot when trimming header fields', () => {
+                const json = csv2json(' No\\. of items , address . St\\. Name \n3,Main', {
+                    trimHeaderFields: true
+                });
+                assert.deepEqual(json, [{ 'No. of items': 3, address: { 'St. Name': 'Main' } }]);
+            });
+
             it('should trim field values and still convert to json', () => {
                 const json = csv2json(csvTestData.trimFields, {
                     trimFieldValues: true

@@ -124,10 +124,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
      */
     function trimHeaderFields(params: Json2CsvParams) {
         if (options.trimHeaderFields) {
-            params.headerFields = params.headerFields.map((field) => field.split('.')
-                .map((component) => component.trim())
-                .join('.')
-            );
+            params.headerFields = params.headerFields.map(utils.trimKeyPath);
         }
         return params;
     }
