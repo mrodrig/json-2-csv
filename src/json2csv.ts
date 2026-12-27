@@ -293,7 +293,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             // If keys were provided, set the headerFields back to the provided keys after unwinding:
             if (options.keys) {
                 const userSelectedFields = convertKeysToHeaderFields();
-                params.headerFields = filterExcludedKeys(userSelectedFields);
+                params.headerFields = sortHeaderFields(filterExcludedKeys(userSelectedFields));
             }
 
             return params;
