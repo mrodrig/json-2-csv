@@ -154,15 +154,37 @@ export function getStoredArray(item: unknown, fieldPath: string): unknown[] | nu
 }
 
 /**
+ * Copies the objects and arrays of a record so that a path can be set in the copy. All other
+ * values are kept, since a copy made with JSON would change dates and numbers such as NaN,
+ * drop undefined values and throw for a BigInt.
+ */
+function cloneRecord(value: unknown): unknown {
+    if (value instanceof Date) {
+        return value;
+    }
+    // Eg. the id objects of a database, which are unwound in their JSON representation
+    if (typeof (value as { toJSON?: unknown } | null | undefined)?.toJSON === 'function') {
+        value = (value as { toJSON: () => unknown }).toJSON();
+    }
+    if (Array.isArray(value)) {
+        return value.map(cloneRecord);
+    }
+    if (typeof value === 'object' && value !== null) {
+        return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, cloneRecord(child)]));
+    }
+    return value;
+}
+
+/**
  * Core function that unwinds an item at the provided path
  */
 function unwindItem(accumulator: unknown[], item: unknown, fieldPath: string) {
     const valueToUnwind = getStoredArray(item, fieldPath);
-    let cloned = deepCopy(item);
+    let cloned = cloneRecord(item);
 
     if (valueToUnwind && valueToUnwind.length) {
         valueToUnwind.forEach((val) => {
-            cloned = deepCopy(item);
+            cloned = cloneRecord(item);
             accumulator.push(setPath(cloned, fieldPath, val));
         });
     } else if (valueToUnwind) {

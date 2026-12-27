@@ -1248,6 +1248,25 @@ export function runTests() {
                 assert.equal(csv, expectedCSV);
             });
 
+            it('should keep the values of the other fields when unwinding arrays', () => {
+                const date = new Date(0),
+                    data = [{ date, big: BigInt(1), number: NaN, missing: undefined, list: [1, 2] }],
+                    header = 'date,big,number,missing,list\n';
+
+                assert.equal(json2csv(data, { unwindArrays: true }),
+                    `${header}${date},1,NaN,undefined,1\n${date},1,NaN,undefined,2`);
+                assert.equal(json2csv(data, {
+                    unwindArrays: true,
+                    parseValue: (value, defaultParser) => value instanceof Date ? 'date' : defaultParser(value)
+                }), `${header}date,1,NaN,undefined,1\ndate,1,NaN,undefined,2`);
+            });
+
+            it('should use the toJSON representation of objects when unwinding arrays', () => {
+                const id = { hex: '0102', toJSON: () => '0102' };
+
+                assert.equal(json2csv([{ id, list: [1, 2] }], { unwindArrays: true }), 'id,list\n0102,1\n0102,2');
+            });
+
             it('should unwind an array field that is an object in another document', () => {
                 const single = { id: 1, item: { sku: 'A', qty: 1 } },
                     multiple = { id: 2, item: [{ sku: 'B', qty: 2 }, { sku: 'C', qty: 3 }] };
