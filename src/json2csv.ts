@@ -170,7 +170,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             //   trimming and title resolution; fields wrapped in wrapHeaderFields (i.e.
             //   when wrapAllFields is not specified) never need wrapping again here.
             //   Fields without a wrap delimiter were not wrapped there, but may still
-            //   contain a custom end of line delimiter, or a field delimiter once dots are unescaped
+            //   contain a custom end of line delimiter, or another delimiter once dots are unescaped
             let needsWrap = options.wrapAllFields || !field.includes(options.delimiter.wrap);
             let wrapped = !options.wrapAllFields && field.includes(options.delimiter.wrap);
 
@@ -187,7 +187,10 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                 headerKey = headerKey.replace(/\\\./g, '.');
             }
 
-            if (needsWrap && (options.wrapAllFields || headerKey.includes(options.delimiter.field) || includesEol(headerKey))) {
+            if (needsWrap && (options.wrapAllFields ||
+                headerKey.includes(options.delimiter.field) ||
+                headerKey.includes(options.delimiter.wrap) ||
+                includesEol(headerKey))) {
                 const result = wrapFieldValueWithMeta(headerKey);
                 headerKey = result.value;
                 wrapped = result.wrapped;

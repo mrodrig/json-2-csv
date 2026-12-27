@@ -679,6 +679,30 @@ export function runTests() {
                 }
             });
 
+            it('should escape a header that contains the wrap delimiter once its dots are unescaped', () => {
+                const csv = json2csv([{ 'a..b': 1 }], {
+                    keys: ['a\\.\\.b', 'c'],
+                    delimiter: { wrap: '..' },
+                    escapeHeaderNestedDots: false
+                });
+                assert.equal(csv.split('\n')[0], '..a....b..,c');
+            });
+
+            it('should not add the titles of keys to the provided fieldTitleMap', () => {
+                const fieldTitleMap = { cost: 'Cost' };
+                const titled = json2csv([{ price: 1, cost: 2 }], {
+                    keys: [{ field: 'price', title: 'Price' }, 'cost'],
+                    fieldTitleMap
+                });
+                const untitled = json2csv([{ price: 1, cost: 2 }], {
+                    keys: [{ field: 'price' }, 'cost'],
+                    fieldTitleMap
+                });
+                assert.equal(titled, 'Price,Cost\n1,2');
+                assert.equal(untitled, 'price,Cost\n1,2');
+                assert.deepEqual(fieldTitleMap, { cost: 'Cost' });
+            });
+
             it('should exclude specified keys from the output', () => {
                 // Change the features array to be empty
                 const updatedCsvPerOptions = csvTestData.arrayObjects.replace('features.cons,', '')
