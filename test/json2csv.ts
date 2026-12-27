@@ -538,6 +538,22 @@ export function runTests() {
                 assert.equal(json2csv([...rows, { a: [0] }], opts), 'a.b,a\n1,"{""b"":1}"\nnull,\nnull,0');
             });
 
+            it('should distinguish empty strings from empty array placeholders', () => {
+                const opts = { unwindArrays: true, expandArrayObjects: true };
+                const expected = 'a.b,a\n1,"{""b"":1}"\nnull,\nnull,';
+                for (const value of ['', ['']]) {
+                    const rows = [{ a: [{ b: 1 }] }, { a: value }, { a: [] }];
+                    assert.equal(json2csv(rows, opts), expected);
+                    assert.equal(json2csv([{ p: rows }], opts), 'p.a.b,p.a\n1,"{""b"":1}"\nnull,\nnull,');
+                }
+            });
+
+            it('should keep a zero collected through an excluded parent array', () => {
+                const rows = [{ p: { a: [{ b: 1 }] } }, { p: { a: [] } }, { p: [{ a: 0 }] }];
+                const opts = { unwindArrays: true, expandArrayObjects: true, excludeKeys: [/^p$/] };
+                assert.equal(json2csv(rows, opts), 'p.a.b,p.a\n1,"{""b"":1}"\nnull,\n,0');
+            });
+
             it('should handle unwinding empty array values when specified', () => {
                 const csv = json2csv(jsonTestData.unwindEmptyArray, {
                     unwindArrays: true

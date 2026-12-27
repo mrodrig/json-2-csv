@@ -262,6 +262,12 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         return false;
     }
 
+    // A real empty string and the placeholder for [] look identical after
+    // unwinding. Check the original path, including arrays along the way.
+    function containsEmptyString(value: unknown): boolean {
+        return value === '' || (Array.isArray(value) && value.some(containsEmptyString));
+    }
+
     /**
      * Unwinds objects in arrays within record objects if the user specifies the
      * expandArrayObjects option. If not specified, this passes the params
@@ -270,42 +276,50 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
      * The `finalPass` parameter is used to trigger one last pass to ensure no more
      * arrays need to be expanded
      */
-    function unwindRecordsIfNecessary(params: Json2CsvParams, finalPass = false, emptyArrays = new Set<string>()): Json2CsvParams {
+    function unwindRecordsIfNecessary(
+        params: Json2CsvParams,
+        finalPass = false,
+        source = { records: params.records, emptyArrays: new Set<string>() }
+    ): Json2CsvParams {
         if (options.unwindArrays) {
             // Unwind each document at each header field
             params.headerFields.forEach((headerField) => {
-                params.records = utils.unwind(params.records, headerField, options.expandArrayObjects && !selectors ? emptyArrays : undefined);
+                params.records = utils.unwind(params.records, headerField, options.expandArrayObjects && !selectors ? source.emptyArrays : undefined);
             });
 
             params.headerFields = retrieveHeaderFields(params.records);
 
             // Continue unwinding if any nested arrays remain
             if (stillNeedsUnwind(params)) {
-                return unwindRecordsIfNecessary(params, finalPass, emptyArrays);
+                return unwindRecordsIfNecessary(params, finalPass, source);
             }
 
             // Run a final time in case the earlier unwinding exposed additional
             // arrays to unwind...
             if (!finalPass) {
-                return unwindRecordsIfNecessary(params, true, emptyArrays);
+                return unwindRecordsIfNecessary(params, true, source);
             }
 
             // If keys were provided, set the headerFields back to the provided keys after unwinding:
             if (options.keys) {
                 const userSelectedFields = convertKeysToHeaderFields();
                 params.headerFields = filterExcludedKeys(userSelectedFields);
-            } else if (emptyArrays.size) {
+            } else if (source.emptyArrays.size) {
                 // An empty array unwinds to ''. Don't let this placeholder add a
                 // second column containing the entire expanded object.
                 params.headerFields = params.headerFields.filter(field => {
-                    if (!emptyArrays.has(field) || !params.headerFields.some(key => key.startsWith(field + '.'))) {
+                    if (!source.emptyArrays.has(field) || !params.headerFields.some(key => key.startsWith(field + '.'))) {
                         return true;
                     }
-                    // A mixed array can also contain scalars that need their own column.
+                    if (source.records.some(record => containsEmptyString(evaluatePath(record, field)))) {
+                        return true;
+                    }
+                    // A path through an array can collect values such as [0].
+                    // Those values still need this column, just like scalars.
                     return params.records.some(record => {
                         const value = evaluatePath(record, field);
                         return value !== '' && value !== undefined &&
-                            (value === null || typeof value !== 'object' || Object.keys(value).length === 0);
+                            (value === null || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length === 0);
                     });
                 });
             }
