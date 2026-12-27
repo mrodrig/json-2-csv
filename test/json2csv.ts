@@ -633,6 +633,76 @@ export function runTests() {
                 assert.equal(csv, '"Price, USD",Qty\n100,2');
             });
 
+            it('should use the title of a field that has to be wrapped', () => {
+                const records = [{ 'price, USD': 100, 'say "hi"': 2, 'multi\nline': 3 }];
+
+                assert.equal(json2csv(records, {
+                    fieldTitleMap: { 'price, USD': 'Price', 'say "hi"': 'Greeting, short', 'multi\nline': 'Line' }
+                }), 'Price,"Greeting, short",Line\n100,2,3');
+                assert.equal(json2csv(records, {
+                    keys: [{ field: 'price, USD', title: 'Price' }, 'say "hi"']
+                }), 'Price,"say ""hi"""\n100,2');
+            });
+
+            it('should use the title of a trimmed field that has to be wrapped', () => {
+                const csv = json2csv([{ ' a,b ': 1 }], {
+                    fieldTitleMap: { 'a,b': 'Title' },
+                    trimHeaderFields: true
+                });
+                assert.equal(csv, 'Title\n1');
+            });
+
+            it('should use the fieldTitleMap title of a keys object without a title', () => {
+                const csv = json2csv([{ price: 100, qty: 2 }], {
+                    keys: [{ field: 'price' }, 'qty'],
+                    fieldTitleMap: { price: 'Price', qty: 'Qty' }
+                });
+                assert.equal(csv, 'Price,Qty\n100,2');
+            });
+
+            it('should unescape dots in a keys object without a title when escapeHeaderNestedDots is false', () => {
+                const csv = json2csv([{ 'a.b': 1, 'c.d, e': 2 }], {
+                    keys: [{ field: 'a\\.b' }, { field: 'c\\.d, e' }],
+                    escapeHeaderNestedDots: false
+                });
+                assert.equal(csv, 'a.b,"c.d, e"\n1,2');
+            });
+
+            it('should wrap a header that contains the field delimiter once its dots are unescaped', () => {
+                for (const key of ['a\\.\\.b', { field: 'a\\.\\.b' }]) {
+                    const csv = json2csv([{ 'a..b': 1 }], {
+                        keys: [key, 'c'],
+                        delimiter: { field: '..' },
+                        escapeHeaderNestedDots: false
+                    });
+                    assert.equal(csv.split('\n')[0], '"a..b"..c');
+                }
+            });
+
+            it('should escape a header that contains the wrap delimiter once its dots are unescaped', () => {
+                const csv = json2csv([{ 'a..b': 1 }], {
+                    keys: ['a\\.\\.b', 'c'],
+                    delimiter: { wrap: '..' },
+                    escapeHeaderNestedDots: false
+                });
+                assert.equal(csv.split('\n')[0], '..a....b..,c');
+            });
+
+            it('should not add the titles of keys to the provided fieldTitleMap', () => {
+                const fieldTitleMap = { cost: 'Cost' };
+                const titled = json2csv([{ price: 1, cost: 2 }], {
+                    keys: [{ field: 'price', title: 'Price' }, 'cost'],
+                    fieldTitleMap
+                });
+                const untitled = json2csv([{ price: 1, cost: 2 }], {
+                    keys: [{ field: 'price' }, 'cost'],
+                    fieldTitleMap
+                });
+                assert.equal(titled, 'Price,Cost\n1,2');
+                assert.equal(untitled, 'price,Cost\n1,2');
+                assert.deepEqual(fieldTitleMap, { cost: 'Cost' });
+            });
+
             it('should exclude specified keys from the output', () => {
                 // Change the features array to be empty
                 const updatedCsvPerOptions = csvTestData.arrayObjects.replace('features.cons,', '')

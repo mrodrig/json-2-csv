@@ -146,8 +146,13 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             }
 
             // Fields that only need wrapping because of a custom end of line delimiter are
-            //   also left for generateCsvHeader, for the same reason
-            params.headerFields = params.headerFields.map((field) => wrapFieldValueIfNecessary(field, false));
+            //   also left for generateCsvHeader, for the same reason. So are fields with a custom
+            //   title, which is specified by the unwrapped field
+            const fieldTitleMapKeys = Object.keys(options.fieldTitleMap),
+                trimmedFields = trimHeaderFields({ ...params }).headerFields;
+
+            params.headerFields = params.headerFields.map((field, index) =>
+                fieldTitleMapKeys.includes(trimmedFields[index]) ? field : wrapFieldValueIfNecessary(field, false));
         }
         return params;
     }
@@ -165,7 +170,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             //   trimming and title resolution; fields wrapped in wrapHeaderFields (i.e.
             //   when wrapAllFields is not specified) never need wrapping again here.
             //   Fields without a wrap delimiter were not wrapped there, but may still
-            //   contain a custom end of line delimiter
+            //   contain a custom end of line delimiter, or another delimiter once dots are unescaped
             let needsWrap = options.wrapAllFields || !field.includes(options.delimiter.wrap);
             let wrapped = !options.wrapAllFields && field.includes(options.delimiter.wrap);
 
@@ -182,7 +187,10 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                 headerKey = headerKey.replace(/\\\./g, '.');
             }
 
-            if (needsWrap && (options.wrapAllFields || includesEol(headerKey))) {
+            if (needsWrap && (options.wrapAllFields ||
+                headerKey.includes(options.delimiter.field) ||
+                headerKey.includes(options.delimiter.wrap) ||
+                includesEol(headerKey))) {
                 const result = wrapFieldValueWithMeta(headerKey);
                 headerKey = result.value;
                 wrapped = result.wrapped;
@@ -200,12 +208,11 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
 
         return options.keys.map((key) => {
             if (typeof key === 'object' && 'field' in key) {
-                // An omitted title means no custom title was provided. When wrapAllFields
-                //   defers header wrapping, registering the field as its own title would
-                //   short-circuit the dot unescaping in generateCsvHeader (the unwrapped
-                //   key now matches its own entry), so only explicit titles are registered
-                if (key.title !== undefined || !options.wrapAllFields) {
-                    options.fieldTitleMap[key.field] = key.title ?? key.field;
+                // An omitted title means no custom title was provided. Registering the field as
+                //   its own title would replace its fieldTitleMap entry and short-circuit the dot
+                //   unescaping in generateCsvHeader, so only explicit titles are registered
+                if (typeof key.title === 'string') {
+                    options.fieldTitleMap[key.field] = key.title;
                 }
                 return key.field;
             }
