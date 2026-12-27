@@ -316,6 +316,75 @@ export function runTests() {
                 assert.equal(json2csv([{ a: 'x|y' }]), 'a\nx|y');
             });
 
+            it('should wrap fields when a custom eol delimiter is formed across a field boundary', () => {
+                const wideEmpty = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`c${i}`, '']));
+                const wideExpected = [
+                    Array.from({ length: 50 }, (_, i) => `c${i}`).join(','),
+                    ['', ...Array(49).fill('""')].join(','),
+                ].join(',,');
+                const quotedThenEol = Object.fromEntries([
+                    ...Array.from({ length: 50 }, (_, i) => [`q${i}`, 'x,']),
+                    ['last', 'a\nb'],
+                ]);
+                const quotedThenEolExpected = [
+                    [...Array.from({ length: 50 }, (_, i) => `q${i}`), 'last'].join(','),
+                    [...Array(50).fill('"x,"'), '"a\nb"'].join(','),
+                ].join('\n');
+                const cases = [
+                    {
+                        records: [{ a: 'xa', b: 'b' }],
+                        delimiter: { eol: 'a,b' },
+                        expected: '"a",ba,b"xa",b',
+                    },
+                    {
+                        records: [{ a: 'x', b: 'b' }],
+                        delimiter: { eol: ',b' },
+                        expected: 'a,"b",bx,"b"',
+                    },
+                    {
+                        records: [{ a: 'xa', b: 'b' }, { a: 'y', b: 'z' }],
+                        delimiter: { eol: 'a,b' },
+                        expected: '"a",ba,b"xa",ba,by,z',
+                    },
+                    {
+                        records: [{ a: 'xa', b: 'b' }],
+                        delimiter: { eol: 'a,' },
+                        expected: '"a",ba,"xa",b',
+                    },
+                    {
+                        records: [{ a: 'a', b: 'b', c: 'c' }],
+                        delimiter: { eol: 'a,b,c' },
+                        expected: '"a",b,ca,b,c"a",b,c',
+                    },
+                    {
+                        records: [{ a: 'x', b: '', c: 'y' }],
+                        delimiter: { eol: ',,' },
+                        expected: 'a,b,c,,x,"",y',
+                    },
+                    {
+                        records: [{ a: 'x', b: '' }],
+                        delimiter: { eol: ',,' },
+                        expected: 'a,b,,x,""',
+                    },
+                    {
+                        records: [wideEmpty],
+                        delimiter: { eol: ',,' },
+                        expected: wideExpected,
+                    },
+                    {
+                        records: [quotedThenEol],
+                        delimiter: {},
+                        expected: quotedThenEolExpected,
+                    },
+                ];
+
+                for (const { records, delimiter, expected } of cases) {
+                    const csv = json2csv(records, { delimiter });
+                    assert.equal(csv, expected);
+                    assert.deepEqual(csv2json(csv, { delimiter }), records);
+                }
+            });
+
             it('should include an excel byte order mark character at the beginning of the csv', () => {
                 const csv = json2csv(jsonTestData.assortedValues, {
                     excelBOM: true
@@ -328,6 +397,16 @@ export function runTests() {
                     prependHeader: false
                 });
                 assert.equal(csv, csvTestData.noHeader);
+            });
+
+            it('should use the default for options that are explicitly undefined', () => {
+                const csv = json2csv([{ a: { b: 1 }, 'c.d': 2 }], {
+                    prependHeader: undefined,
+                    escapeHeaderNestedDots: undefined,
+                    expandNestedObjects: undefined
+                });
+                assert.equal(csv, json2csv([{ a: { b: 1 }, 'c.d': 2 }]));
+                assert.equal(csv, 'a.b,c\\.d\n1,2');
             });
 
             it('should sort the header in the csv', () => {
@@ -410,6 +489,14 @@ export function runTests() {
                     .replace('"[""json-2-csv""]"', 'json-2-csv')
                     .replace('[]', '');
                 assert.equal(csv, expectedCsv);
+            });
+
+            it('should use a falsy empty field value for empty arrays when expanding array objects', () => {
+                const data = [{ a: ['x'] }, { a: [] }, { a: [null] }];
+
+                assert.equal(json2csv(data, { expandArrayObjects: true, emptyFieldValue: 0 }), 'a\nx\n0\n0');
+                assert.equal(json2csv(data, { expandArrayObjects: true, emptyFieldValue: false }), 'a\nx\nfalse\nfalse');
+                assert.equal(json2csv(data, { expandArrayObjects: true }), 'a\nx\n\n');
             });
 
             it('should expand array objects when specified - with an object containing an empty array', () => {
@@ -1205,6 +1292,31 @@ export function runTests() {
                     'Road 2,2';
                 csv = json2csv(jsonTestData.deepNestedArrays.seven_levels_deep, options);
                 assert.equal(csv, expectedCSV);
+            });
+
+            it('should unwind an array field that is an object in another document', () => {
+                const single = { id: 1, item: { sku: 'A', qty: 1 } },
+                    multiple = { id: 2, item: [{ sku: 'B', qty: 2 }, { sku: 'C', qty: 3 }] };
+
+                assert.equal(json2csv([single, multiple], { unwindArrays: true }),
+                    'id,item.sku,item.qty\n1,A,1\n2,B,2\n2,C,3');
+                assert.equal(json2csv([multiple, single], { unwindArrays: true }),
+                    'id,item.sku,item.qty\n2,B,2\n2,C,3\n1,A,1');
+            });
+
+            it('should unwind an array of primitives that is an object in another document', () => {
+                const csv = json2csv([{ a: { b: 1 } }, { a: [2, 3] }], { unwindArrays: true, emptyFieldValue: '' });
+
+                assert.equal(csv, 'a.b,a\n1,"{""b"":1}"\n,2\n,3');
+            });
+
+            it('should not unwind the nested fields of an excluded array', () => {
+                const csv = json2csv([{ a: { b: 1 } }, { a: [{ b: 2 }, { b: 3 }] }], {
+                    unwindArrays: true,
+                    excludeKeys: [/^a$/]
+                });
+
+                assert.equal(csv, 'a.b\n1\n"[2,3]"');
             });
 
             it('should rename the header fields according to options', () => {

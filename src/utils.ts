@@ -17,6 +17,17 @@ export function escapeRegExp(value: string): string {
 }
 
 /**
+ * Returns a copy of the provided options without the keys whose value is undefined,
+ * so that an explicitly undefined option falls back to its default instead of
+ * overriding it (eg. { prependHeader: undefined } must behave like omitting it)
+ */
+function omitUndefinedOptions<T extends object>(opts: T | undefined): Partial<T> {
+    return Object.fromEntries(
+        Object.entries(opts ?? {}).filter(([, value]) => value !== undefined)
+    ) as Partial<T>;
+}
+
+/**
  * Build the options to be passed to the appropriate function
  * If a user does not provide custom options, then we use our default
  * If options are provided, then we set each valid key that was passed
@@ -24,7 +35,7 @@ export function escapeRegExp(value: string): string {
 export function buildJ2COptions(opts: Json2CsvOptions): DefaultJson2CsvOptions {
     return {
         ...defaultJson2CsvOptions,
-        ...opts,
+        ...omitUndefinedOptions(opts),
         delimiter: {
             field: opts?.delimiter?.field ?? defaultJson2CsvOptions.delimiter.field,
             wrap: opts?.delimiter?.wrap || defaultJson2CsvOptions.delimiter.wrap,
@@ -42,7 +53,7 @@ export function buildJ2COptions(opts: Json2CsvOptions): DefaultJson2CsvOptions {
 export function buildC2JOptions(opts: Csv2JsonOptions): FullCsv2JsonOptions {
     return {
         ...defaultCsv2JsonOptions,
-        ...opts,
+        ...omitUndefinedOptions(opts),
         delimiter: {
             field: opts?.delimiter?.field ?? defaultCsv2JsonOptions.delimiter.field,
             wrap: opts?.delimiter?.wrap || defaultCsv2JsonOptions.delimiter.wrap,
@@ -130,18 +141,31 @@ export function getNCharacters(str: string, start: number, n: number) {
  */
 
 /**
+ * Retrieves the array stored at the provided path, or null if there is none.
+ * When the path leads through an array (eg. `a.b` when `a` is an array), evaluatePath
+ * collects the values of all of its items in a new array. That array is not part of
+ * the item, so it cannot be unwound - the array it leads through has to be instead.
+ */
+export function getStoredArray(item: unknown, fieldPath: string): unknown[] | null {
+    const value = evaluatePath(item, fieldPath);
+
+    // Collected values are in a different array on each call, a stored array is always the same one
+    return Array.isArray(value) && value === evaluatePath(item, fieldPath) ? value : null;
+}
+
+/**
  * Core function that unwinds an item at the provided path
  */
 function unwindItem(accumulator: unknown[], item: unknown, fieldPath: string) {
-    const valueToUnwind = evaluatePath(item, fieldPath);
+    const valueToUnwind = getStoredArray(item, fieldPath);
     let cloned = deepCopy(item);
 
-    if (Array.isArray(valueToUnwind) && valueToUnwind.length) {
+    if (valueToUnwind && valueToUnwind.length) {
         valueToUnwind.forEach((val) => {
             cloned = deepCopy(item);
             accumulator.push(setPath(cloned, fieldPath, val));
         });
-    } else if (Array.isArray(valueToUnwind) && valueToUnwind.length === 0) {
+    } else if (valueToUnwind) {
         // Push an empty string so the value is empty since there are no values
         setPath(cloned, fieldPath, '');
         accumulator.push(cloned);
