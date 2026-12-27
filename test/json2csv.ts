@@ -1248,6 +1248,31 @@ export function runTests() {
                 assert.equal(csv, expectedCSV);
             });
 
+            it('should unwind an array field that is an object in another document', () => {
+                const single = { id: 1, item: { sku: 'A', qty: 1 } },
+                    multiple = { id: 2, item: [{ sku: 'B', qty: 2 }, { sku: 'C', qty: 3 }] };
+
+                assert.equal(json2csv([single, multiple], { unwindArrays: true }),
+                    'id,item.sku,item.qty\n1,A,1\n2,B,2\n2,C,3');
+                assert.equal(json2csv([multiple, single], { unwindArrays: true }),
+                    'id,item.sku,item.qty\n2,B,2\n2,C,3\n1,A,1');
+            });
+
+            it('should unwind an array of primitives that is an object in another document', () => {
+                const csv = json2csv([{ a: { b: 1 } }, { a: [2, 3] }], { unwindArrays: true, emptyFieldValue: '' });
+
+                assert.equal(csv, 'a.b,a\n1,"{""b"":1}"\n,2\n,3');
+            });
+
+            it('should not unwind the nested fields of an excluded array', () => {
+                const csv = json2csv([{ a: { b: 1 } }, { a: [{ b: 2 }, { b: 3 }] }], {
+                    unwindArrays: true,
+                    excludeKeys: [/^a$/]
+                });
+
+                assert.equal(csv, 'a.b\n1\n"[2,3]"');
+            });
+
             it('should rename the header fields according to options', () => {
                 const csv = json2csv(jsonTestData.assortedValues, {
                     fieldTitleMap: {

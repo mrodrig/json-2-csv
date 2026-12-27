@@ -253,9 +253,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
     function stillNeedsUnwind(params: Json2CsvParams): boolean{
         for (const record of params.records) {
             for (const field of params.headerFields) {
-                const value = evaluatePath(record, field);
-
-                if (Array.isArray(value)) {
+                if (utils.getStoredArray(record, field)) {
                     return true;
                 }
             }
