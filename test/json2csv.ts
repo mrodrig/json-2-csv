@@ -1263,6 +1263,47 @@ export function runTests() {
                 assert.equal(csv, expectedCsv);
             });
 
+            const headerInjectionCases = [
+                { input: '=HYPERLINK(A1)', expected: 'HYPERLINK(A1)' },
+                { input: '+SUM(A1:A2)', expected: 'SUM(A1:A2)' },
+                { input: '@SUM(A1:A2)', expected: 'SUM(A1:A2)' },
+                { input: '-1+2', expected: '1+2' },
+                { input: '\t=SUM(A1:A2)', expected: 'SUM(A1:A2)' },
+                { input: '\r+SUM(A1:A2)', expected: 'SUM(A1:A2)' },
+                { input: '   =SUM(A1:A2)', expected: 'SUM(A1:A2)' },
+                { input: 'Normal Header', expected: 'Normal Header' },
+                { input: 'Product Name', expected: 'Product Name' },
+                { input: '-10', expected: '-10' }
+            ];
+            const headerSources = [
+                {
+                    name: 'field names',
+                    convert: (title: string) => json2csv([{ [title]: 'value' }], { preventCsvInjection: true })
+                },
+                {
+                    name: 'fieldTitleMap titles',
+                    convert: (title: string) => json2csv([{ header: 'value' }], {
+                        preventCsvInjection: true,
+                        fieldTitleMap: { header: title }
+                    })
+                },
+                {
+                    name: 'keys[].title titles',
+                    convert: (title: string) => json2csv([{ header: 'value' }], {
+                        preventCsvInjection: true,
+                        keys: [{ field: 'header', title }]
+                    })
+                }
+            ];
+
+            headerSources.forEach(({ name, convert }) => {
+                it(`should prevent CSV injection in ${name} when preventCsvInjection is specified`, () => {
+                    headerInjectionCases.forEach(({ input, expected }) => {
+                        assert.equal(convert(input), `${expected}\nvalue`);
+                    });
+                });
+            });
+
             // Test case for #184
             it('should handle keys with nested dots when expanding and unwinding arrays', () => {
                 const csv = json2csv(jsonTestData.nestedDotKeysWithArrayExpandedUnwound, {

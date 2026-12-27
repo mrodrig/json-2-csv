@@ -152,7 +152,9 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                 trimmedFields = trimHeaderFields({ ...params }).headerFields;
 
             params.headerFields = params.headerFields.map((field, index) =>
-                fieldTitleMapKeys.includes(trimmedFields[index]) ? field : wrapFieldValueIfNecessary(field, false));
+                fieldTitleMapKeys.includes(trimmedFields[index])
+                    ? field
+                    : wrapFieldValueIfNecessary(preventCsvInjectionString(field), false));
         }
         return params;
     }
@@ -178,7 +180,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             if (fieldTitleMapKeys.includes(field)) {
                 // Wrap the title the same way field names and record values are wrapped,
                 // since a title may contain the field delimiter, wrap delimiter, or a line break.
-                const result = wrapFieldValueWithMeta(options.fieldTitleMap[field]);
+                const result = wrapFieldValueWithMeta(preventCsvInjectionString(options.fieldTitleMap[field]));
                 headerKey = result.value;
                 wrapped = result.wrapped;
                 needsWrap = false;
@@ -186,6 +188,8 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                 // Otherwise, if the user doesn't want nested dots in keys to be escaped, then unescape them
                 headerKey = headerKey.replace(/\\\./g, '.');
             }
+
+            headerKey = preventCsvInjectionString(headerKey);
 
             if (needsWrap && (options.wrapAllFields ||
                 headerKey.includes(options.delimiter.field) ||
@@ -412,7 +416,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
 
     /**
      * Prevent CSV injection on strings if specified by the user's provided options.
-     * Mitigation will be done by ensuring that the first character doesn't being with:
+     * Mitigation removes formula characters at the start, including after leading spaces:
      * Equals (=), Plus (+), Minus (-), At (@), Tab (0x09), Carriage return (0x0D).
      * More info: https://owasp.org/www-community/attacks/CSV_Injection
      */
@@ -420,10 +424,16 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         if (options.preventCsvInjection) {
             if (Array.isArray(fieldValue)) {
                 return fieldValue.map(preventCsvInjection);
-            } else if (typeof fieldValue === 'string' && !utils.isNumber(fieldValue)) {
-                return fieldValue.replace(/^[ \t\r]*[=+\-@\t\r]+/g, '');
+            } else if (typeof fieldValue === 'string') {
+                return preventCsvInjectionString(fieldValue);
             }
-            return fieldValue;
+        }
+        return fieldValue;
+    }
+
+    function preventCsvInjectionString(fieldValue: string): string {
+        if (options.preventCsvInjection && !utils.isNumber(fieldValue)) {
+            return fieldValue.replace(/^[ \t\r]*[=+\-@\t\r]+/g, '');
         }
         return fieldValue;
     }
