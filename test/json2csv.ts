@@ -581,6 +581,17 @@ export function runTests() {
                 assert.equal(csv, 'a.b,"c.d, e"\n1,2');
             });
 
+            it('should wrap a header that contains the field delimiter once its dots are unescaped', () => {
+                for (const key of ['a\\.\\.b', { field: 'a\\.\\.b' }]) {
+                    const csv = json2csv([{ 'a..b': 1 }], {
+                        keys: [key, 'c'],
+                        delimiter: { field: '..' },
+                        escapeHeaderNestedDots: false
+                    });
+                    assert.equal(csv.split('\n')[0], '"a..b"..c');
+                }
+            });
+
             it('should exclude specified keys from the output', () => {
                 // Change the features array to be empty
                 const updatedCsvPerOptions = csvTestData.arrayObjects.replace('features.cons,', '')
