@@ -1248,6 +1248,16 @@ export function runTests() {
                 assert.equal(csv, expectedCSV);
             });
 
+            it('should sort the provided keys when unwinding arrays', () => {
+                const data = [{ b: [{ c: 1 }, { c: 2 }], a: 3 }],
+                    options = { keys: ['b.c', 'a'], unwindArrays: true };
+
+                assert.equal(json2csv(data, { ...options, sortHeader: true }), 'a,b.c\n3,1\n3,2');
+                assert.equal(json2csv(data, { ...options, sortHeader: (a: string, b: string) => a.localeCompare(b) }),
+                    'a,b.c\n3,1\n3,2');
+                assert.equal(json2csv(data, options), 'b.c,a\n1,3\n2,3');
+            });
+
             it('should unwind an array field that is an object in another document', () => {
                 const single = { id: 1, item: { sku: 'A', qty: 1 } },
                     multiple = { id: 2, item: [{ sku: 'B', qty: 2 }, { sku: 'C', qty: 3 }] };
