@@ -1,0 +1,10 @@
+[
+  {
+    "group": {
+      "members": [
+        { "name": "A", "items": [{ "type": { "label": "One" } }] },
+        { "name": "B", "items": [] }
+      ]
+    }
+  }
+]

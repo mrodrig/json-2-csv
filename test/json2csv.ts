@@ -522,6 +522,22 @@ export function runTests() {
                 assert.equal(csv, csvTestData.arrayObjects);
             });
 
+            it('should not duplicate expanded objects when a sibling array is empty', () => {
+                const opts = { unwindArrays: true, expandArrayObjects: true };
+                const input = jsonTestData.unwindNestedEmptyArray;
+                assert.equal(json2csv(input, opts), csvTestData.unwindNestedEmptyArray);
+                const reversed = [{ group: { members: [...input[0].group.members].reverse() } }];
+                assert.equal(json2csv(reversed, opts), 'group.members.name,group.members.items.type.label\nB,null\nA,One');
+            });
+
+            it('should retain empty, selected and mixed columns when unwinding expanded arrays', () => {
+                const opts = { unwindArrays: true, expandArrayObjects: true };
+                assert.equal(json2csv([{ a: [] }], opts), 'a\n');
+                const rows = [{ a: [{ b: 1 }] }, { a: [] }];
+                assert.equal(json2csv(rows, { ...opts, keys: ['a'] }), 'a\n"{""b"":1}"\n');
+                assert.equal(json2csv([...rows, { a: [0] }], opts), 'a.b,a\n1,"{""b"":1}"\nnull,\nnull,0');
+            });
+
             it('should handle unwinding empty array values when specified', () => {
                 const csv = json2csv(jsonTestData.unwindEmptyArray, {
                     unwindArrays: true

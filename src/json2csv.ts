@@ -270,30 +270,44 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
      * The `finalPass` parameter is used to trigger one last pass to ensure no more
      * arrays need to be expanded
      */
-    function unwindRecordsIfNecessary(params: Json2CsvParams, finalPass = false): Json2CsvParams {
+    function unwindRecordsIfNecessary(params: Json2CsvParams, finalPass = false, emptyArrays = new Set<string>()): Json2CsvParams {
         if (options.unwindArrays) {
             // Unwind each document at each header field
             params.headerFields.forEach((headerField) => {
-                params.records = utils.unwind(params.records, headerField);
+                params.records = utils.unwind(params.records, headerField, options.expandArrayObjects && !selectors ? emptyArrays : undefined);
             });
 
             params.headerFields = retrieveHeaderFields(params.records);
 
             // Continue unwinding if any nested arrays remain
             if (stillNeedsUnwind(params)) {
-                return unwindRecordsIfNecessary(params, finalPass);
+                return unwindRecordsIfNecessary(params, finalPass, emptyArrays);
             }
 
             // Run a final time in case the earlier unwinding exposed additional
             // arrays to unwind...
             if (!finalPass) {
-                return unwindRecordsIfNecessary(params, true);
+                return unwindRecordsIfNecessary(params, true, emptyArrays);
             }
 
             // If keys were provided, set the headerFields back to the provided keys after unwinding:
             if (options.keys) {
                 const userSelectedFields = convertKeysToHeaderFields();
                 params.headerFields = filterExcludedKeys(userSelectedFields);
+            } else if (emptyArrays.size) {
+                // An empty array unwinds to ''. Don't let this placeholder add a
+                // second column containing the entire expanded object.
+                params.headerFields = params.headerFields.filter(field => {
+                    if (!emptyArrays.has(field) || !params.headerFields.some(key => key.startsWith(field + '.'))) {
+                        return true;
+                    }
+                    // A mixed array can also contain scalars that need their own column.
+                    return params.records.some(record => {
+                        const value = evaluatePath(record, field);
+                        return value !== '' && value !== undefined &&
+                            (value === null || typeof value !== 'object' || Object.keys(value).length === 0);
+                    });
+                });
             }
 
             return params;

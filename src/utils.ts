@@ -156,7 +156,7 @@ export function getStoredArray(item: unknown, fieldPath: string): unknown[] | nu
 /**
  * Core function that unwinds an item at the provided path
  */
-function unwindItem(accumulator: unknown[], item: unknown, fieldPath: string) {
+function unwindItem(accumulator: unknown[], item: unknown, fieldPath: string, emptyArrays?: Set<string>) {
     const valueToUnwind = getStoredArray(item, fieldPath);
     let cloned = deepCopy(item);
 
@@ -166,6 +166,7 @@ function unwindItem(accumulator: unknown[], item: unknown, fieldPath: string) {
             accumulator.push(setPath(cloned, fieldPath, val));
         });
     } else if (valueToUnwind) {
+        emptyArrays?.add(fieldPath);
         // Push an empty string so the value is empty since there are no values
         setPath(cloned, fieldPath, '');
         accumulator.push(cloned);
@@ -177,10 +178,10 @@ function unwindItem(accumulator: unknown[], item: unknown, fieldPath: string) {
 /**
  * Main unwind function which takes an array and a field to unwind.
  */
-export function unwind<T>(array: T[], field: string) {
+export function unwind<T>(array: T[], field: string, emptyArrays?: Set<string>) {
     const result: T[] = [];
     array.forEach((item) => {
-        unwindItem(result, item, field);
+        unwindItem(result, item, field, emptyArrays);
     });
     return result;
 }

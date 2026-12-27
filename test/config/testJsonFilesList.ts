@@ -33,6 +33,7 @@ export default {
     csvEmptyLastValue: require('../data/json/csvEmptyLastValue'),
     unwind: require('../data/json/unwind'),
     unwindEmptyArray: require('../data/json/unwindEmptyArray'),
+    unwindNestedEmptyArray: require('../data/json/unwindNestedEmptyArray'),
     unwindWithSpecifiedKeys: require('../data/json/unwindWithSpecifiedKeys'),
     localeFormat,
     invalidParsedValues: require('../data/json/invalidParsedValues'),
