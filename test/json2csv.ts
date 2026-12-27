@@ -437,6 +437,17 @@ export function runTests() {
                 assert.equal(csv, 'No\\. of items,address.St\\. Name\n3,Main');
             });
 
+            it('should only treat a dot after an odd number of backslashes as escaped when trimming the header fields', () => {
+                const convert = (key: string) => json2csv([], { keys: [key], trimHeaderFields: true });
+
+                for (const backslashes of ['\\', '\\\\\\']) {
+                    assert.equal(convert(` a ${backslashes}. b `), `a ${backslashes}. b\n`);
+                }
+                for (const backslashes of ['', '\\\\', '\\\\\\\\']) {
+                    assert.equal(convert(` a${backslashes}. b `), `a${backslashes}.b\n`);
+                }
+            });
+
             it('should trim the field values when specified', () => {
                 const csv = json2csv(jsonTestData.trimFields, {
                     trimFieldValues: true

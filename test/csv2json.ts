@@ -1068,6 +1068,17 @@ export function runTests() {
                 assert.deepEqual(json, [{ 'No. of items': 3, address: { 'St. Name': 'Main' } }]);
             });
 
+            it('should only treat a dot after an odd number of backslashes as escaped when trimming header fields', () => {
+                const convert = (header: string, trimHeaderFields: boolean) => csv2json(`${header}\n1`, { trimHeaderFields });
+
+                for (const backslashes of ['\\', '\\\\\\']) {
+                    assert.deepEqual(convert(` a ${backslashes}. b `, true), convert(`a ${backslashes}. b`, false));
+                }
+                for (const backslashes of ['', '\\\\', '\\\\\\\\']) {
+                    assert.deepEqual(convert(` a${backslashes}. b `, true), convert(`a${backslashes}.b`, false));
+                }
+            });
+
             it('should trim field values and still convert to json', () => {
                 const json = csv2json(csvTestData.trimFields, {
                     trimFieldValues: true

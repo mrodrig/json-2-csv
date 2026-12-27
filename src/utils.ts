@@ -121,12 +121,11 @@ export function removeEmptyFields(fields: unknown[]) {
 
 /**
  * Helper function that trims each component of a key path. An escaped dot is part of
- *   the key it appears in, so the whitespace around it is kept.
+ *   the key it appears in, so the whitespace around it is kept. A dot is only escaped
+ *   after an odd number of backslashes, since a backslash can be escaped as well.
  */
 export function trimKeyPath(keyPath: string) {
-    return keyPath.split(/(?<!\\)\./)
-        .map((component) => component.trim())
-        .join('.');
+    return keyPath.replace(/(?:[^\\.]|\\[\s\S]?)+/g, (component) => component.trim());
 }
 
 /**
