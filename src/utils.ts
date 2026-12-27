@@ -17,6 +17,17 @@ export function escapeRegExp(value: string): string {
 }
 
 /**
+ * Returns a copy of the provided options without the keys whose value is undefined,
+ * so that an explicitly undefined option falls back to its default instead of
+ * overriding it (eg. { prependHeader: undefined } must behave like omitting it)
+ */
+function omitUndefinedOptions<T extends object>(opts: T | undefined): Partial<T> {
+    return Object.fromEntries(
+        Object.entries(opts ?? {}).filter(([, value]) => value !== undefined)
+    ) as Partial<T>;
+}
+
+/**
  * Build the options to be passed to the appropriate function
  * If a user does not provide custom options, then we use our default
  * If options are provided, then we set each valid key that was passed
@@ -24,7 +35,7 @@ export function escapeRegExp(value: string): string {
 export function buildJ2COptions(opts: Json2CsvOptions): DefaultJson2CsvOptions {
     return {
         ...defaultJson2CsvOptions,
-        ...opts,
+        ...omitUndefinedOptions(opts),
         delimiter: {
             field: opts?.delimiter?.field ?? defaultJson2CsvOptions.delimiter.field,
             wrap: opts?.delimiter?.wrap || defaultJson2CsvOptions.delimiter.wrap,
@@ -42,7 +53,7 @@ export function buildJ2COptions(opts: Json2CsvOptions): DefaultJson2CsvOptions {
 export function buildC2JOptions(opts: Csv2JsonOptions): FullCsv2JsonOptions {
     return {
         ...defaultCsv2JsonOptions,
-        ...opts,
+        ...omitUndefinedOptions(opts),
         delimiter: {
             field: opts?.delimiter?.field ?? defaultCsv2JsonOptions.delimiter.field,
             wrap: opts?.delimiter?.wrap || defaultCsv2JsonOptions.delimiter.wrap,
