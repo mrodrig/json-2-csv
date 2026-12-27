@@ -643,7 +643,7 @@ export function runTests() {
             it('should exclude keys nested under an excluded string key, but not under a longer key', () => {
                 const rows = [{ arr: [{ a: 1 }], arrival: [{ a: 2 }] }];
 
-                ['arr', 'arr.', 'arr.a', 'ar+'].forEach((excludedKey) => {
+                ['arr', 'arr.', 'arr.a'].forEach((excludedKey) => {
                     const csv = json2csv(rows, { expandArrayObjects: true, excludeKeys: [excludedKey] });
                     assert.equal(csv, 'arrival.a\n2', `excludeKeys: ['${excludedKey}']`);
                 });
@@ -662,6 +662,36 @@ export function runTests() {
                 });
 
                 assert.equal(csv, 'arr.bazaar\n2');
+            });
+
+            it('should match every alternative of an excluded string key up to the end of a path segment', () => {
+                const csv = json2csv([{ a: 1, ab: 2, abc: 3, 'ab.c': 4 }], { excludeKeys: ['a|ab'] });
+
+                assert.equal(csv, 'abc\n3');
+            });
+
+            it('should match an excluded string key with escaped special characters up to the end of a path segment', () => {
+                const csv = json2csv([{ 'a+b (c)': 1, 'a+b (c)d': 2 }], { excludeKeys: ['a\\+b \\(c\\)'] });
+
+                assert.equal(csv, 'a+b (c)d\n2');
+            });
+
+            // Requiring a boundary after these would make the RegExp backtrack exponentially on the longer keys
+            it('should exclude keys that start with a match of a string key with a group or quantifier', () => {
+                const patterns: [string, string][] = [
+                    ['ar+', 'arrival'],
+                    ['a?b', 'abc'],
+                    ['a{2}', 'aab'],
+                    ['(a|ab)', 'abc'],
+                    ['(a+)+', `${'a'.repeat(24)}x`],
+                    ['(?:\\w+\\.?)+', 'customer_shipping_address-line'],
+                    ['(a|a)'.repeat(20), `${'a'.repeat(20)}x`]
+                ];
+
+                patterns.forEach(([excludedKey, key]) => {
+                    const csv = json2csv([{ [key]: 1, '-': 2 }], { excludeKeys: [excludedKey] });
+                    assert.equal(csv, '-\n2', `excludeKeys: ['${excludedKey}']`);
+                });
             });
 
             it('should still exclude keys by partial name with a RegExp', () => {

@@ -87,15 +87,25 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
     }
 
     /**
+     * Builds the RegExp for a string key specified in excludeKeys
+     */
+    function buildExcludedKeyRegex(excludedKey: string) {
+        // Only match up to the end of a path segment so 'id' excludes 'id' and 'id.a', but not 'identifier'. Strings with an unescaped
+        // group or quantifier are only matched as a prefix, since requiring a boundary after them can cause exponential backtracking
+        const hasGroupOrQuantifier = !/^(?:\\.|[^\\(*+?{])*$/.test(excludedKey);
+
+        // Only match if the excludedKey appears at the beginning of the string so we don't accidentally match a key farther down in a key path
+        return new RegExp(hasGroupOrQuantifier ? `^${excludedKey}` : `^(?:${excludedKey})(?:$|(?=\\\\*\\.)|(?<=\\.))`);
+    }
+
+    /**
      * If so specified, this filters the detected key paths to exclude any keys that have been specified
      */
     function filterExcludedKeys(keyPaths: string[]) {
         if (options.excludeKeys) {
             return keyPaths.filter((keyPath) => {
                 for (const excludedKey of options.excludeKeys) {
-                    // Only match if the excludedKey appears at the beginning of the string so we don't accidentally match a key farther down in a key path
-                    // and only match string keys up to the end of a path segment so 'id' excludes 'id' and 'id.a', but not 'identifier'
-                    const regex = excludedKey instanceof RegExp ? excludedKey : new RegExp(`^(?:${excludedKey})(?:$|(?=\\\\*\\.)|(?<=\\.))`);
+                    const regex = excludedKey instanceof RegExp ? excludedKey : buildExcludedKeyRegex(excludedKey);
 
                     if (excludedKey === keyPath || keyPath.match(regex)) {
                         return false; // Exclude the key
