@@ -1176,6 +1176,17 @@ export function runTests() {
                 assert.deepEqual(json, expectedJson);
             });
 
+            it('should only convert the provided keys when header fields are provided', () => {
+                const json = csv2json('1,Ann,Main St\n2,Bob,Elm St', {
+                    headerFields: ['id', 'name', 'address.street'],
+                    keys: ['address.street', 'id']
+                });
+                assert.deepEqual(json, [
+                    { id: 1, address: { street: 'Main St' } },
+                    { id: 2, address: { street: 'Elm St' } }
+                ]);
+            });
+
             it('should process the closing wrap after an embedded CRLF before a field delimiter or EOF', () => {
                 const json = csv2json('a,b,c\r\n"x","\r\n",z\r\n"y","","\r\n"', {
                     delimiter: { eol: '\r\n' }
