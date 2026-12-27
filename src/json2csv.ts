@@ -95,7 +95,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         const hasGroupOrQuantifier = !/^(?:\\.|[^\\(*+?{])*$/.test(excludedKey);
 
         // Only match if the excludedKey appears at the beginning of the string so we don't accidentally match a key farther down in a key path
-        return new RegExp(hasGroupOrQuantifier ? `^${excludedKey}` : `^(?:${excludedKey})(?:$|(?=\\\\*\\.)|(?<=\\.))`);
+        return new RegExp(hasGroupOrQuantifier ? `^(?:${excludedKey})` : `^(?:${excludedKey})(?:$|(?=\\\\*\\.)|(?<=\\.))`);
     }
 
     /**

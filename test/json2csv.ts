@@ -694,6 +694,12 @@ export function runTests() {
                 });
             });
 
+            it('should match every alternative of an excluded string key with a quantifier only at the start of a key', () => {
+                const csv = json2csv([{ identifier: 1, name: 2, surname: 3 }], { excludeKeys: ['id|name+'] });
+
+                assert.equal(csv, 'surname\n3');
+            });
+
             it('should still exclude keys by partial name with a RegExp', () => {
                 const csv = json2csv([{ id: 1, identifier: 'abc', name: 'foo' }], {
                     excludeKeys: [/^id/]
