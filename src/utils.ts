@@ -41,7 +41,8 @@ export function buildJ2COptions(opts: Json2CsvOptions): DefaultJson2CsvOptions {
             wrap: opts?.delimiter?.wrap || defaultJson2CsvOptions.delimiter.wrap,
             eol: opts?.delimiter?.eol || defaultJson2CsvOptions.delimiter.eol,
         },
-        fieldTitleMap: opts?.fieldTitleMap || Object.create({}),
+        // Copied since the titles of the provided keys are added to it
+        fieldTitleMap: { ...opts?.fieldTitleMap },
     };
 }
 
@@ -154,25 +155,45 @@ export function getStoredArray(item: unknown, fieldPath: string): unknown[] | nu
 }
 
 /**
- * Copies the objects and arrays of a record so that a path can be set in the copy. All other
- * values are kept, since a copy made with JSON would change dates and numbers such as NaN,
- * drop undefined values and throw for a BigInt.
+ * Copies a record so that a path can be set in the copy. This is not a general purpose clone:
+ * the result is the same as that of a copy made with JSON (eg. toJSON is used, and a Map becomes
+ * an empty object), except that dates, undefined, BigInt and numbers such as NaN are kept.
  */
-function cloneRecord(value: unknown): unknown {
+function cloneRecord(value: unknown, key = ''): unknown {
+    // A date is only replaced by its JSON representation if that is a custom one
+    if ((typeof value === 'object' || typeof value === 'bigint') && value !== null &&
+        !(value instanceof Date && value.toJSON === Date.prototype.toJSON) &&
+        typeof (value as { toJSON?: unknown }).toJSON === 'function') {
+        value = (value as unknown as { toJSON: (key: string) => unknown }).toJSON(key);
+    }
+
     if (value instanceof Date) {
         return value;
     }
-    // Eg. the id objects of a database, which are unwound in their JSON representation
-    if (typeof (value as { toJSON?: unknown } | null | undefined)?.toJSON === 'function') {
-        value = (value as { toJSON: () => unknown }).toJSON();
+    if (value instanceof Number || value instanceof Boolean || value instanceof String) {
+        return value.valueOf();
     }
     if (Array.isArray(value)) {
-        return value.map(cloneRecord);
+        return value.map((child, index) => {
+            const copy = cloneRecord(child, String(index));
+            return isOmittedByJson(child, copy) ? null : copy;
+        });
     }
     if (typeof value === 'object' && value !== null) {
-        return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, cloneRecord(child)]));
+        return Object.fromEntries(Object.entries(value)
+            .map(([childKey, child]) => [childKey, child, cloneRecord(child, childKey)])
+            .filter(([, child, copy]) => !isOmittedByJson(child, copy))
+            .map(([childKey, , copy]) => [childKey, copy]));
     }
     return value;
+}
+
+/**
+ * Checks if JSON has no representation for a copied value: a function, a symbol, or undefined
+ * when that was returned by toJSON. A value that is undefined itself is kept.
+ */
+function isOmittedByJson(value: unknown, copy: unknown) {
+    return typeof copy === 'function' || typeof copy === 'symbol' || copy === undefined && value !== undefined;
 }
 
 /**
