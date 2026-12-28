@@ -567,6 +567,14 @@ export function runTests() {
                 assert.equal(csv, csvTestData.date);
             });
 
+            it('should not throw on an invalid date when converting dates to iso8601 format', () => {
+                const csv = json2csv([
+                    { id: 1, due: new Date('2026-01-01T00:00:00.000Z') },
+                    { id: 2, due: new Date('invalid') }
+                ], { useDateIso8601Format: true });
+                assert.equal(csv, 'id,due\n1,2026-01-01T00:00:00.000Z\n2,Invalid Date');
+            });
+
             it('should allow keys to be specified without titles', () => {
                 const csv = json2csv(jsonTestData.unwind, {
                     unwindArrays: true,

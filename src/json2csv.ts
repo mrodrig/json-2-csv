@@ -422,7 +422,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             return JSON.stringify(fieldValue);
         } else if (typeof fieldValue === 'undefined') {
             return 'undefined';
-        } else if (isDate && options.useDateIso8601Format) {
+        } else if (isDate && options.useDateIso8601Format && !isNaN(fieldValue.getTime())) {
             return fieldValue.toISOString();
         } else {
             return !options.useLocaleFormat ? fieldValue.toString() : fieldValue.toLocaleString();
