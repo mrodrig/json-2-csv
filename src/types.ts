@@ -175,6 +175,15 @@ export interface Json2CsvOptions extends SharedConverterOptions {
   excludeKeys?: (string | RegExp)[];
 
   /**
+   * How should the string keys in `excludeKeys` be matched against the key paths?
+   * - `'regex'`: each string is used as a regular expression
+   * - `'literal'`: each string is a key path that excludes that path and every path nested under it.
+   *   Strings are never used as regular expressions, and `RegExp` entries are rejected with an error.
+   * @default 'regex'
+   */
+  excludeKeysMode?: 'regex' | 'literal';
+
+  /**
    * Map keys to user provided titles.
    */
   fieldTitleMap?: Record<string, string>;

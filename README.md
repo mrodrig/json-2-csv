@@ -87,11 +87,20 @@ Returns the CSV `string` or rejects with an `Error` if there was an issue.
       ```
     * Note: This may result in CSV output that does not map back exactly to the original JSON.
   * `excelBOM` - Boolean - Should a unicode character be prepended to allow Excel to open a UTF-8 encoded file with non-ASCII characters present.
-  * `excludeKeys` - Array - Specify the `string` keys or `RegExp` patterns that should be excluded from the output. Provided `string` keys will also be used as a RegExp to help exclude keys under a specified prefix, such as all keys of Objects in an Array when `expandArrayObjects` is `true` (e.g., providing `'baz'` will exclude `'baz.a'` too, but not `'bazaar'`). A `string` with an unescaped group or quantifier (any of `(`, `*`, `+`, `?`, `{`) excludes every key that starts with a match instead (e.g., `'ba+'` will exclude `'bazaar'` too).
+  * `excludeKeys` - Array - Specify the `string` keys or `RegExp` patterns that should be excluded from the output. How `string` keys are matched depends on `excludeKeysMode`.
     * Default: `[]`
     * Note: When used with `unwindArrays`, arrays present at excluded key paths will not be unwound.
     * Note: Patterns are matched synchronously against every key path, so a pattern that backtracks heavily can block the event loop. Only use patterns from trusted sources, especially when the property names in the data are untrusted.
     * Note: This option only controls which columns appear in the CSV and is not a security boundary. Remove sensitive fields from the data before converting it.
+  * `excludeKeysMode` - String - How should the `string` keys in `excludeKeys` be matched?
+    * Default: `'regex'`
+    * `'regex'` also uses each `string` as a RegExp to help exclude keys under a specified prefix, such as all keys of Objects in an Array when `expandArrayObjects` is `true` (e.g., providing `'baz'` will exclude `'baz.a'` too, but not `'bazaar'`). A `string` with an unescaped group or quantifier (any of `(`, `*`, `+`, `?`, `{`) excludes every key that starts with a match instead (e.g., `'ba+'` will exclude `'bazaar'` too).
+    * `'literal'` uses each `string` as a key path that is compared as plain text, never as a RegExp. Characters such as `+`, `*`, `(` or `[` have no special meaning.
+      * A key path excludes that exact path and every path nested under it (e.g., `'secret'` will exclude `'secret'` and `'secret.token'`, but not `'secrets'` or `'user.secret'`).
+      * A `.` separates nested keys. A `.` that is part of a property name is treated the same way, escaped or not (e.g., `'a.b'` will exclude both the property `b` nested in `a` and a property named `a.b`). Backslashes directly before a `.` are ignored.
+      * When Objects in an Array are expanded into their own columns, their keys are nested directly under the Array (e.g., `'items.id'`), or under the index with `arrayIndexesAsKeys` (e.g., `'items.0.id'`).
+      * Providing a `RegExp` in `excludeKeys` throws an error.
+    * Note: `'literal'` avoids the cost of slow or malicious patterns, so prefer it when the excluded keys come from configuration or other less trusted sources. As with `excludeKeys`, it is not a security boundary.
   * `expandNestedObjects` - Boolean - Should nested objects be deep-converted to CSV?
   	* Default: `true`
   	* Example:

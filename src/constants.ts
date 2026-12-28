@@ -8,7 +8,8 @@ export const errors = {
     json2csv: {
         cannotCallOn: 'Cannot call json2csv on',
         dataCheckFailure: 'Data provided was not an array of documents.',
-        notSameSchema: 'Not all documents have the same schema.'
+        notSameSchema: 'Not all documents have the same schema.',
+        excludeKeysNotLiteral: 'All excludeKeys must be strings when excludeKeysMode is "literal".'
     },
 
     csv2json: {
@@ -29,6 +30,7 @@ export const defaultJson2CsvOptions: DefaultJson2CsvOptions = {
     escapeHeaderNestedDots: true,
     excelBOM: false,
     excludeKeys: [],
+    excludeKeysMode: 'regex',
     expandNestedObjects: true,
     expandArrayObjects: false,
     prependHeader : true,

@@ -23,6 +23,11 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             escapeNestedDots: true,
         };
 
+    // Reject patterns up front since they are never evaluated in literal mode and would otherwise be silently ignored
+    if (options.excludeKeysMode === 'literal' && options.excludeKeys?.some((excludedKey) => typeof excludedKey !== 'string')) {
+        throw new Error(errors.json2csv.excludeKeysNotLiteral);
+    }
+
     /** HEADER FIELD FUNCTIONS **/
 
     /**
@@ -99,9 +104,26 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
     }
 
     /**
+     * Removes the escaping from the dots in a key path. Paths under expanded arrays can be escaped more than once
+     */
+    function unescapeDots(keyPath: string) {
+        return keyPath.replace(/(?<!\\)\\+\./g, '.');
+    }
+
+    /**
      * If so specified, this filters the detected key paths to exclude any keys that have been specified
      */
     function filterExcludedKeys(keyPaths: string[]) {
+        if (options.excludeKeys && options.excludeKeysMode === 'literal') {
+            // The trailing dot makes each prefix end on a path segment, so 'id' excludes 'id' and 'id.a', but not 'identifier'
+            const excludedPrefixes = options.excludeKeys.map((excludedKey) => `${unescapeDots(String(excludedKey))}.`);
+
+            return keyPaths.filter((keyPath) => {
+                const path = `${unescapeDots(keyPath)}.`;
+                return !excludedPrefixes.some((prefix) => path.startsWith(prefix));
+            });
+        }
+
         if (options.excludeKeys) {
             return keyPaths.filter((keyPath) => {
                 for (const excludedKey of options.excludeKeys) {
