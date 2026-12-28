@@ -157,13 +157,15 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                 headerKey = lookupKey;
             }
 
+            const resolvedHeaderKey = headerKey;
             headerKey = preventCsvInjectionString(headerKey);
 
             if (options.wrapAllFields ||
                 headerKey.includes(options.delimiter.field) ||
                 headerKey.includes(options.delimiter.wrap) ||
                 includesEol(headerKey) ||
-                options.wrapBooleans && (hasCustomTitle || preserveWhitespace) &&
+                headerKey.match(crlfSearchRegex) !== null ||
+                options.wrapBooleans && (hasCustomTitle || preserveWhitespace || headerKey !== resolvedHeaderKey) &&
                     (headerKey === 'true' || headerKey === 'false')) {
                 return wrapFieldValueWithMeta(headerKey);
             }
@@ -401,7 +403,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
 
     function preventCsvInjectionString(fieldValue: string): string {
         if (options.preventCsvInjection && !utils.isNumber(fieldValue)) {
-            return fieldValue.replace(/^[ \t\r]*[=+\-@\t\r]+/g, '');
+            return fieldValue.replace(/^[ \t\r]*(?:[=+\-@\t\r][ \t\r]*)+/, '');
         }
         return fieldValue;
     }
