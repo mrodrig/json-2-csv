@@ -268,6 +268,30 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         return value === '' || (Array.isArray(value) && value.some(containsEmptyString));
     }
 
+    // A literal dotted key can shadow a child lookup even when the header exists.
+    // Read each child column once, and check the values at their original positions.
+    function coveredByChildren(record: object, field: string, values: unknown[], headers: string[]): boolean {
+        const columns = new Map<string, unknown[]>();
+        return values.every((item, index) => {
+            if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+                return false;
+            }
+            const keys = getFieldNameList([item])[0];
+            return keys.length > 0 && keys.every(key => {
+                const child = field + '.' + key;
+                if (!columns.has(child)) {
+                    const column = headers.includes(child) && evaluatePath(record, child);
+                    if (!Array.isArray(column) || column.length !== values.length) {
+                        return false;
+                    }
+                    columns.set(child, column);
+                }
+                const value = columns.get(child)?.[index];
+                return !utils.isEmptyField(value) && Object.is(value, evaluatePath(item, key));
+            });
+        });
+    }
+
     /**
      * Unwinds objects in arrays within record objects if the user specifies the
      * expandArrayObjects option. If not specified, this passes the params
@@ -319,14 +343,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                     return params.records.some(record => {
                         const value = evaluatePath(record, field);
                         if (Array.isArray(value)) {
-                            // Drop a collected array only if every object is covered by child columns.
-                            return value.some(item => {
-                                if (item === null || typeof item !== 'object' || Array.isArray(item)) {
-                                    return true;
-                                }
-                                const keys = getFieldNameList([item])[0];
-                                return !keys.length || keys.some(key => !params.headerFields.includes(field + '.' + key));
-                            });
+                            return !coveredByChildren(record, field, value, params.headerFields);
                         }
                         return value !== '' && value !== undefined &&
                             (value === null || typeof value !== 'object' || Object.keys(value).length === 0);

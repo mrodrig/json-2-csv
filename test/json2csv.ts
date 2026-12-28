@@ -557,6 +557,12 @@ export function runTests() {
                 assert.equal(json2csv([...rows, extra], opts), 'p.a.b,p.a\n1,"{""b"":1}"\nnull,\n2,"[{""b"":2},{""c"":3}]"');
             });
 
+            it('should keep collected objects when a literal dotted key shadows a child column', () => {
+                const rows = [{ p: { a: [{ b: 1 }] } }, { p: { a: [] } }, { p: [{ a: { b: 2 } }], 'p.a.b': 3 }];
+                const opts = { unwindArrays: true, expandArrayObjects: true, excludeKeys: [/^p$/] };
+                assert.equal(json2csv(rows, opts), 'p.a.b,p.a,p\\.a\\.b\n1,"{""b"":1}",undefined\nnull,,undefined\nnull,"{""b"":2}",3');
+            });
+
             it('should preserve collected objects mixed with primitives', () => {
                 const rows = [{ p: { a: [{ b: 1 }] } }, { p: { a: [] } }, { p: [{ a: { b: 2 } }, { a: false }, { a: 'x' }] }];
                 const opts = { unwindArrays: true, expandArrayObjects: true, excludeKeys: [/^p$/] };
