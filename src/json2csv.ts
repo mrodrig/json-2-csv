@@ -354,7 +354,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
      * - Combine values for each line (by joining by field delimiter)
      */
     function processRecords(params: Json2CsvParams) {
-        params.recordString = params.records.map((record) => {
+        params.recordString = params.records.map((record, index) => {
             // Retrieve data for each of the headerFields from this record
             const recordFieldData = retrieveRecordFieldData(record, params.headerFields),
 
@@ -365,6 +365,12 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                     const stringified = customValueParser ? customValueParser(fieldValue, recordFieldValueToString) : recordFieldValueToString(fieldValue);
                     return wrapFieldValueWithMeta(stringified);
                 });
+
+            // An empty value alone on the last row looks like a trailing EOL, which csv2json ignores.
+            //   Wrap it so that the record is not lost.
+            if (index === params.records.length - 1 && processedRecordData.length === 1 && processedRecordData[0].value === '') {
+                return options.delimiter.wrap + options.delimiter.wrap;
+            }
 
             // Join the record data by the field delimiter
             return joinRowAndProtectEol(processedRecordData);
