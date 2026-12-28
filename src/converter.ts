@@ -22,6 +22,12 @@ export function csv2json(data: string, options?: Csv2JsonOptions): object[] {
 
     // Validate the parameters before calling the converter's convert function
     validate(data, isString, errors.csv2json);
+    for (const key of ['skip', 'limit'] as const) {
+        const value = builtOptions[key];
+        if (value !== undefined && !(Number.isInteger(value) && value >= 0)) {
+            throw new Error(`The ${key} ${errors.csv2json.invalidCount}`);
+        }
+    }
 
     return Csv2Json(builtOptions).convert(data);
 }

@@ -377,6 +377,15 @@ export function runTests() {
                 it('should not count a provided headerFields option as a skipped line', () => {
                     assert.deepEqual(csv2json('1,2\n3,4', { headerFields: ['a', 'b'], limit: 1 }), [{ a: 1, b: 2 }]);
                 });
+
+                ['skip', 'limit'].forEach((option) => {
+                    [-1, 1.5, NaN, Infinity, '1', null].forEach((value) => {
+                        it(`should reject a ${option} of ${typeof value === 'string' ? `'${value}'` : value}`, () => {
+                            assert.throws(() => csv2json(csv, { [option]: value as any }),
+                                { message: `The ${option} option must be a non-negative integer.` });
+                        });
+                    });
+                });
             });
 
             beforeEach(() => {
