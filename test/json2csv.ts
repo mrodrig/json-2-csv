@@ -39,6 +39,10 @@ export function runTests() {
                 assert.equal(csv, csvTestData.array);
             });
 
+            it('should quote timestamp-containing text without changing its contents', () => {
+                assert.strictEqual(json2csv(jsonTestData.quotedTimestampText), csvTestData.quotedTimestampText);
+            });
+
             it('should convert objects with dates to csv correctly', () => {
                 const csv = json2csv([jsonTestData.date]);
                 assert.equal(csv, csvTestData.date);

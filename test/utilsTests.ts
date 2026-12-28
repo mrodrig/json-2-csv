@@ -96,6 +96,24 @@ export function runTests() {
                 assert.equal(isEmptyField(false), false);
             });
 
+            it('should recognize complete ISO date representations with optional JSON quotes', () => {
+                assert.strictEqual(isDateRepresentation('2026-12-28T17:00:00.000Z'), true);
+                assert.strictEqual(isDateRepresentation('"2026-12-28T17:00:00.000Z"'), true);
+            });
+
+            it('should not recognize arbitrary text containing an ISO timestamp as a date', () => {
+                for (const value of [
+                    'logged at 2026-12-28T17:00:00.000Z',
+                    '2026-12-28T17:00:00.000Z complete',
+                    '"start 2026-12-28T17:00:00.000Z end"',
+                    '2026-12-28T17:00:00x000Z',
+                    '"2026-12-28T17:00:00.000Z',
+                    '2026-12-28T17:00:00.000Z"'
+                ]) {
+                    assert.strictEqual(isDateRepresentation(value), false, value);
+                }
+            });
+
             it('should deep copy values and remove empty fields', () => {
                 const source = { nested: { value: 1 } };
                 const copy = deepCopy(source);
