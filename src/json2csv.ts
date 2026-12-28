@@ -133,8 +133,9 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             return field;
         }
 
-        const leadingWhitespace = field.match(/^\s*/)?.[0] ?? '',
-            trailingWhitespace = field.match(/\s*$/)?.[0] ?? '';
+        const trimmedField = field.trimEnd(),
+            leadingWhitespace = field.match(/^\s*/)?.[0] ?? '',
+            trailingWhitespace = field.slice(trimmedField.length);
 
         return leadingWhitespace + field.split('.')
             .map((component) => component.trim())
