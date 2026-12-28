@@ -1351,6 +1351,19 @@ export function runTests() {
                 }), '"a\nb"\r\nvalue');
             });
 
+            it('should trim wrapped nested header components while preserving outer whitespace', () => {
+                const record = [{ ' a ': { ' b,c ': 1 } }];
+
+                assert.equal(json2csv(record, {
+                    trimHeaderFields: true,
+                    escapeHeaderNestedDots: true
+                }), '" a.b,c "\n1');
+                assert.equal(json2csv(record, {
+                    trimHeaderFields: true,
+                    escapeHeaderNestedDots: false
+                }), '" a.b,c "\n1');
+            });
+
             it('should wrap boolean headers produced by CSV injection sanitization', () => {
                 assert.equal(json2csv([{ '=true': 1, '=false': 2 }], {
                     preventCsvInjection: true,

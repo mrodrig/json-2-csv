@@ -128,6 +128,19 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         return field;
     }
 
+    function trimWrappedHeaderField(field: string) {
+        if (!options.trimHeaderFields || !field.includes('.')) {
+            return field;
+        }
+
+        const leadingWhitespace = field.match(/^\s*/)?.[0] ?? '',
+            trailingWhitespace = field.match(/\s*$/)?.[0] ?? '';
+
+        return leadingWhitespace + field.split('.')
+            .map((component) => component.trim())
+            .join('.') + trailingWhitespace;
+    }
+
     /**
      * Generates the CSV header string by joining the headerFields by the field delimiter
      */
@@ -150,11 +163,10 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             // If a custom field title was provided for this field, use that
             if (hasCustomTitle) {
                 headerKey = options.fieldTitleMap[lookupKey];
-            } else if (!options.escapeHeaderNestedDots) {
+            } else {
+                const resolvedField = preserveWhitespace ? trimWrappedHeaderField(field) : lookupKey;
                 // Otherwise, if the user doesn't want nested dots in keys to be escaped, then unescape them
-                headerKey = (preserveWhitespace ? field : lookupKey).replace(/\\\./g, '.');
-            } else if (!preserveWhitespace) {
-                headerKey = lookupKey;
+                headerKey = options.escapeHeaderNestedDots ? resolvedField : resolvedField.replace(/\\\./g, '.');
             }
 
             const resolvedHeaderKey = headerKey;
