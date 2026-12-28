@@ -107,7 +107,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
      * Removes the escaping from the dots in a key path. Paths under expanded arrays can be escaped more than once
      */
     function unescapeDots(keyPath: string) {
-        return keyPath.replace(/(?<!\\)\\+\./g, '.');
+        return keyPath.replace(/\\+\.?/g, (match) => match.endsWith('.') ? '.' : match);
     }
 
     /**
