@@ -97,8 +97,14 @@ export function runTests() {
             });
 
             it('should recognize complete ISO date representations with optional JSON quotes', () => {
-                assert.strictEqual(isDateRepresentation('2026-12-28T17:00:00.000Z'), true);
-                assert.strictEqual(isDateRepresentation('"2026-12-28T17:00:00.000Z"'), true);
+                for (const timestamp of [
+                    '2026-12-28T17:00:00.000Z',
+                    '+010000-01-01T00:00:00.000Z',
+                    '-000001-01-01T00:00:00.000Z'
+                ]) {
+                    assert.strictEqual(isDateRepresentation(timestamp), true);
+                    assert.strictEqual(isDateRepresentation(`"${timestamp}"`), true);
+                }
             });
 
             it('should not recognize arbitrary text containing an ISO timestamp as a date', () => {
@@ -111,6 +117,14 @@ export function runTests() {
                     '2026-12-28T17:00:00.000Z"'
                 ]) {
                     assert.strictEqual(isDateRepresentation(value), false, value);
+                }
+            });
+
+            it('should not recognize timestamps followed by line terminators as complete dates', () => {
+                const timestamp = '2026-12-28T17:00:00.000Z';
+                for (const ending of ['\n', '\r', '\r\n', '\u2028', '\u2029']) {
+                    assert.strictEqual(isDateRepresentation(timestamp + ending), false);
+                    assert.strictEqual(isDateRepresentation(`"${timestamp}"${ending}`), false);
                 }
             });
 

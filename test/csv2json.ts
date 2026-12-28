@@ -56,9 +56,14 @@ export function runTests() {
             });
 
             it('should retain the existing parsing of complete quoted ISO timestamps', () => {
-                assert.deepStrictEqual(csv2json('value\n"""2026-12-28T17:00:00.000Z"""'), [
-                    { value: '2026-12-28T17:00:00.000Z' }
-                ]);
+                for (const timestamp of [
+                    '2026-12-28T17:00:00.000Z',
+                    '+010000-01-01T00:00:00.000Z',
+                    '-000001-01-01T00:00:00.000Z'
+                ]) {
+                    assert.deepStrictEqual(csv2json(`value\n"""${timestamp}"""`), [{ value: timestamp }]);
+                    assert.deepStrictEqual(csv2json(`value\n${timestamp}`), [{ value: timestamp }]);
+                }
             });
 
             it('should let a custom parser handle quoted timestamp text', () => {
