@@ -175,6 +175,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
 
             return {
                 headerKey,
+                sanitized: headerKey !== resolvedHeaderKey,
                 wrapBoolean: options.wrapBooleans &&
                     (hasCustomTitle || preserveWhitespace || headerKey !== resolvedHeaderKey) &&
                     (headerKey === 'true' || headerKey === 'false')
@@ -182,19 +183,30 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         });
 
         const usedHeaders = new Set<string>();
-        const headerCells = resolvedHeaders.map(({ headerKey: resolvedHeaderKey, wrapBoolean }, index) => {
+        const sanitizedHeaders = new Set<string>();
+        const nextSuffixByBase = new Map<string, number>();
+        const unchangedHeaders = new Set(resolvedHeaders
+            .filter(({ sanitized }) => !sanitized)
+            .map(({ headerKey }) => headerKey));
+        const headerCells = resolvedHeaders.map(({ headerKey: resolvedHeaderKey, sanitized, wrapBoolean }, index) => {
             let headerKey = resolvedHeaderKey;
 
-            if (options.preventCsvInjection) {
+            if (options.preventCsvInjection && (sanitized || !headerKey ||
+                sanitizedHeaders.has(headerKey) || usedHeaders.has(headerKey) && utils.isNumber(headerKey))) {
                 const baseHeaderKey = headerKey || `column_${index + 1}`;
-                let suffix = 2;
-                headerKey = baseHeaderKey;
+                let suffix = nextSuffixByBase.get(baseHeaderKey) || 2;
+                let candidate = baseHeaderKey;
 
-                while (usedHeaders.has(headerKey)) {
-                    headerKey = `${baseHeaderKey}_${suffix}`;
+                while (usedHeaders.has(candidate) || candidate !== baseHeaderKey && unchangedHeaders.has(candidate)) {
+                    candidate = preventCsvInjectionString(`${baseHeaderKey}_${suffix}`);
                     suffix += 1;
                 }
 
+                nextSuffixByBase.set(baseHeaderKey, suffix);
+                headerKey = candidate;
+                usedHeaders.add(headerKey);
+                sanitizedHeaders.add(headerKey);
+            } else if (options.preventCsvInjection) {
                 usedHeaders.add(headerKey);
             }
 
@@ -439,9 +451,12 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
     }
 
     function preventCsvInjectionString(fieldValue: string): string {
-        const hasLeadingControlCharacter = /^[ ]*[\t\r]/.test(fieldValue);
-        if (options.preventCsvInjection && (!utils.isNumber(fieldValue) || hasLeadingControlCharacter)) {
-            return fieldValue.replace(/^[ \t\r]*(?:[=+\-@\t\r][ \t\r]*(?=[=+\-@\t\r]))*[=+\-@\t\r]/, '');
+        if (options.preventCsvInjection) {
+            const withoutLeadingControls = fieldValue.replace(/^[\t\r]+/, '');
+            if (utils.isNumber(withoutLeadingControls)) {
+                return withoutLeadingControls;
+            }
+            return withoutLeadingControls.replace(/^[ ]*(?:[=+\-@\t\r][ \t\r]*(?=[=+\-@\t\r]))*[=+\-@\t\r]/, '');
         }
         return fieldValue;
     }

@@ -1246,6 +1246,12 @@ export function runTests() {
                 assert.equal(csv, expectedCsv);
             });
 
+            it('should preserve numeric signs after removing leading control characters', () => {
+                assert.equal(json2csv([{ value: '\t-10' }], { preventCsvInjection: true }), 'value\n-10');
+                assert.equal(json2csv([{ value: '\r-10' }], { preventCsvInjection: true }), 'value\n-10');
+                assert.equal(json2csv([{ value: '\t=SUM(A1:A2)' }], { preventCsvInjection: true }), 'value\nSUM(A1:A2)');
+            });
+
             it('should sanitize nested array values when preventCsvInjection is specified', () => {
                 const csv = json2csv([{ values: ['=SUM(A1:A2)', '+text', -10, ['@alert', 'safe']] }], {
                     preventCsvInjection: true
@@ -1357,6 +1363,41 @@ export function runTests() {
                 assert.equal(keysTitleCsv, 'name,name_2\none,two');
                 assert.deepEqual(csv2json(fieldTitleMapCsv), [{ name: 'one', 'name_2': 'two' }]);
                 assert.deepEqual(csv2json(keysTitleCsv), [{ name: 'one', 'name_2': 'two' }]);
+            });
+
+            it('should preserve identical custom titles that do not need sanitization', () => {
+                const csv = json2csv([{ first: 'one', second: 'two' }], {
+                    preventCsvInjection: true,
+                    fieldTitleMap: { first: 'Name', second: 'Name' }
+                });
+
+                assert.equal(csv, 'Name,Name\none,two');
+            });
+
+            it('should sanitize generated suffixes and continue checking for collisions', () => {
+                const csv = json2csv([{ first: 'one', second: 'two', third: 'three' }], {
+                    preventCsvInjection: true,
+                    keys: [
+                        { field: 'first', title: '-10' },
+                        { field: 'second', title: '-10' },
+                        { field: 'third', title: '10_2' }
+                    ]
+                });
+
+                assert.equal(csv, '-10,10_3,10_2\none,two,three');
+            });
+
+            it('should retain the next suffix for repeated sanitized header names', () => {
+                const csv = json2csv([{ first: 'one', second: 'two', third: 'three' }], {
+                    preventCsvInjection: true,
+                    keys: [
+                        { field: 'first', title: '=Name' },
+                        { field: 'second', title: '=Name' },
+                        { field: 'third', title: '=Name' }
+                    ]
+                });
+
+                assert.equal(csv, 'Name,Name_2,Name_3\none,two,three');
             });
 
             it('should generate nonempty headers for custom titles sanitized to empty', () => {
