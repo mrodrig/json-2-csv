@@ -448,6 +448,19 @@ export function runTests() {
                 }
             });
 
+            it('should trim the whitespace next to a backslash when trimming the header fields', () => {
+                const csv = json2csv([{ 'a\\ ': 1, 'b\\ \t ': 2, ' \\c ': 3, ' \\ ': 4 }], { trimHeaderFields: true });
+                assert.equal(csv, 'a\\,b\\,\\c,\\\n1,2,3,4');
+
+                const nested = json2csv([], { keys: ['a . b\\ ', 'a\\\\ . \\c'], trimHeaderFields: true });
+                assert.equal(nested, 'a.b\\,a\\\\.\\c\n');
+            });
+
+            it('should keep the whitespace around a dot in a key that needs wrapping when trimming the header fields', () => {
+                const csv = json2csv([{ 'No. of items, total': 3, address: { ' St. Name, City': 'Main' } }], { trimHeaderFields: true });
+                assert.equal(csv, '"No\\. of items, total","address.St\\. Name, City"\n3,Main');
+            });
+
             it('should trim the field values when specified', () => {
                 const csv = json2csv(jsonTestData.trimFields, {
                     trimFieldValues: true
@@ -651,6 +664,76 @@ export function runTests() {
                 assert.equal(csv, '"Price, USD",Qty\n100,2');
             });
 
+            it('should use the title of a field that has to be wrapped', () => {
+                const records = [{ 'price, USD': 100, 'say "hi"': 2, 'multi\nline': 3 }];
+
+                assert.equal(json2csv(records, {
+                    fieldTitleMap: { 'price, USD': 'Price', 'say "hi"': 'Greeting, short', 'multi\nline': 'Line' }
+                }), 'Price,"Greeting, short",Line\n100,2,3');
+                assert.equal(json2csv(records, {
+                    keys: [{ field: 'price, USD', title: 'Price' }, 'say "hi"']
+                }), 'Price,"say ""hi"""\n100,2');
+            });
+
+            it('should use the title of a trimmed field that has to be wrapped', () => {
+                const csv = json2csv([{ ' a,b ': 1 }], {
+                    fieldTitleMap: { 'a,b': 'Title' },
+                    trimHeaderFields: true
+                });
+                assert.equal(csv, 'Title\n1');
+            });
+
+            it('should use the fieldTitleMap title of a keys object without a title', () => {
+                const csv = json2csv([{ price: 100, qty: 2 }], {
+                    keys: [{ field: 'price' }, 'qty'],
+                    fieldTitleMap: { price: 'Price', qty: 'Qty' }
+                });
+                assert.equal(csv, 'Price,Qty\n100,2');
+            });
+
+            it('should unescape dots in a keys object without a title when escapeHeaderNestedDots is false', () => {
+                const csv = json2csv([{ 'a.b': 1, 'c.d, e': 2 }], {
+                    keys: [{ field: 'a\\.b' }, { field: 'c\\.d, e' }],
+                    escapeHeaderNestedDots: false
+                });
+                assert.equal(csv, 'a.b,"c.d, e"\n1,2');
+            });
+
+            it('should wrap a header that contains the field delimiter once its dots are unescaped', () => {
+                for (const key of ['a\\.\\.b', { field: 'a\\.\\.b' }]) {
+                    const csv = json2csv([{ 'a..b': 1 }], {
+                        keys: [key, 'c'],
+                        delimiter: { field: '..' },
+                        escapeHeaderNestedDots: false
+                    });
+                    assert.equal(csv.split('\n')[0], '"a..b"..c');
+                }
+            });
+
+            it('should escape a header that contains the wrap delimiter once its dots are unescaped', () => {
+                const csv = json2csv([{ 'a..b': 1 }], {
+                    keys: ['a\\.\\.b', 'c'],
+                    delimiter: { wrap: '..' },
+                    escapeHeaderNestedDots: false
+                });
+                assert.equal(csv.split('\n')[0], '..a....b..,c');
+            });
+
+            it('should not add the titles of keys to the provided fieldTitleMap', () => {
+                const fieldTitleMap = { cost: 'Cost' };
+                const titled = json2csv([{ price: 1, cost: 2 }], {
+                    keys: [{ field: 'price', title: 'Price' }, 'cost'],
+                    fieldTitleMap
+                });
+                const untitled = json2csv([{ price: 1, cost: 2 }], {
+                    keys: [{ field: 'price' }, 'cost'],
+                    fieldTitleMap
+                });
+                assert.equal(titled, 'Price,Cost\n1,2');
+                assert.equal(untitled, 'price,Cost\n1,2');
+                assert.deepEqual(fieldTitleMap, { cost: 'Cost' });
+            });
+
             it('should exclude specified keys from the output', () => {
                 // Change the features array to be empty
                 const updatedCsvPerOptions = csvTestData.arrayObjects.replace('features.cons,', '')
@@ -735,6 +818,91 @@ export function runTests() {
                 });
 
                 assert.equal(csv, csvTestData.excludeKeyPattern);
+            });
+
+            it('should not exclude keys that only start with the same characters as an excluded string key', () => {
+                const csv = json2csv([{ id: 1, identifier: 'abc', name: 'foo' }], {
+                    excludeKeys: ['id']
+                });
+
+                assert.equal(csv, 'identifier,name\nabc,foo');
+            });
+
+            it('should exclude keys nested under an excluded string key, but not under a longer key', () => {
+                const rows = [{ arr: [{ a: 1 }], arrival: [{ a: 2 }] }];
+
+                ['arr', 'arr.', 'arr.a'].forEach((excludedKey) => {
+                    const csv = json2csv(rows, { expandArrayObjects: true, excludeKeys: [excludedKey] });
+                    assert.equal(csv, 'arrival.a\n2', `excludeKeys: ['${excludedKey}']`);
+                });
+            });
+
+            it('should exclude keys with nested dots in them under an excluded string key', () => {
+                const csv = json2csv([{ 'baz.a': 1, bazaar: 2 }], { excludeKeys: ['baz'] });
+
+                assert.equal(csv, 'bazaar\n2');
+            });
+
+            it('should exclude keys with nested dots in them under an excluded string key when expanding array objects', () => {
+                const csv = json2csv([{ arr: [{ 'baz.a': 1, bazaar: 2 }] }], {
+                    expandArrayObjects: true,
+                    excludeKeys: ['arr.baz']
+                });
+
+                assert.equal(csv, 'arr.bazaar\n2');
+            });
+
+            it('should match every alternative of an excluded string key up to the end of a path segment', () => {
+                const csv = json2csv([{ a: 1, ab: 2, abc: 3, 'ab.c': 4 }], { excludeKeys: ['a|ab'] });
+
+                assert.equal(csv, 'abc\n3');
+            });
+
+            it('should match an excluded string key with escaped special characters up to the end of a path segment', () => {
+                const csv = json2csv([{ 'a+b (c)': 1, 'a+b (c)d': 2 }], { excludeKeys: ['a\\+b \\(c\\)'] });
+
+                assert.equal(csv, 'a+b (c)d\n2');
+            });
+
+            // Requiring a boundary after these would make the RegExp backtrack exponentially on the longer keys
+            it('should exclude keys that start with a match of a string key with a group or quantifier', () => {
+                const patterns: [string, string][] = [
+                    ['ar+', 'arrival'],
+                    ['a?b', 'abc'],
+                    ['a{2}', 'aab'],
+                    ['(a|ab)', 'abc'],
+                    ['(a+)+', `${'a'.repeat(24)}x`],
+                    ['(?:\\w+\\.?)+', 'customer_shipping_address-line'],
+                    ['(a|a)'.repeat(20), `${'a'.repeat(20)}x`]
+                ];
+
+                patterns.forEach(([excludedKey, key]) => {
+                    const csv = json2csv([{ [key]: 1, '-': 2 }], { excludeKeys: [excludedKey] });
+                    assert.equal(csv, '-\n2', `excludeKeys: ['${excludedKey}']`);
+                });
+            });
+
+            it('should not backtrack exponentially on a long key that nearly matches an excluded string key with nested quantifiers', () => {
+                const key = `${'a'.repeat(26)}x`,
+                    start = Date.now(),
+                    csv = json2csv([{ [key]: 1, name: 'foo' }], { excludeKeys: ['(a+)+'] });
+
+                assert.equal(csv, 'name\nfoo');
+                assert.ok(Date.now() - start < 1000, 'conversion should complete within a second');
+            });
+
+            it('should match every alternative of an excluded string key with a quantifier only at the start of a key', () => {
+                const csv = json2csv([{ identifier: 1, name: 2, surname: 3 }], { excludeKeys: ['id|name+'] });
+
+                assert.equal(csv, 'surname\n3');
+            });
+
+            it('should still exclude keys by partial name with a RegExp', () => {
+                const csv = json2csv([{ id: 1, identifier: 'abc', name: 'foo' }], {
+                    excludeKeys: [/^id/]
+                });
+
+                assert.equal(csv, 'name\nfoo');
             });
 
             // Test case for #245
@@ -1194,6 +1362,12 @@ export function runTests() {
                 assert.equal(csv, expectedCsv);
             });
 
+            it('should preserve numeric signs after removing leading control characters', () => {
+                assert.equal(json2csv([{ value: '\t-10' }], { preventCsvInjection: true }), 'value\n-10');
+                assert.equal(json2csv([{ value: '\r-10' }], { preventCsvInjection: true }), 'value\n-10');
+                assert.equal(json2csv([{ value: '\t=SUM(A1:A2)' }], { preventCsvInjection: true }), 'value\nSUM(A1:A2)');
+            });
+
             it('should sanitize nested array values when preventCsvInjection is specified', () => {
                 const csv = json2csv([{ values: ['=SUM(A1:A2)', '+text', -10, ['@alert', 'safe']] }], {
                     preventCsvInjection: true
@@ -1209,6 +1383,207 @@ export function runTests() {
                 const expectedCsv = `name\n"${originalValue}"`;
 
                 assert.equal(csv, expectedCsv);
+            });
+
+            const headerInjectionCases = [
+                { input: '=HYPERLINK(A1)', expected: 'HYPERLINK(A1)' },
+                { input: '+SUM(A1:A2)', expected: 'SUM(A1:A2)' },
+                { input: '@SUM(A1:A2)', expected: 'SUM(A1:A2)' },
+                { input: '-1+2', expected: '1+2' },
+                { input: '\t=SUM(A1:A2)', expected: 'SUM(A1:A2)' },
+                { input: '\r+SUM(A1:A2)', expected: 'SUM(A1:A2)' },
+                { input: '\t123', expected: '123' },
+                { input: '   =SUM(A1:A2)', expected: 'SUM(A1:A2)' },
+                { input: '= =SUM(A1:A2)', expected: 'SUM(A1:A2)' },
+                { input: '= hello', expected: ' hello' },
+                { input: 'Normal Header', expected: 'Normal Header' },
+                { input: 'Product Name', expected: 'Product Name' },
+                { input: '-10', expected: '-10' }
+            ];
+            const headerSources = [
+                {
+                    name: 'field names',
+                    convert: (title: string) => json2csv([{ [title]: 'value' }], { preventCsvInjection: true })
+                },
+                {
+                    name: 'fieldTitleMap titles',
+                    convert: (title: string) => json2csv([{ header: 'value' }], {
+                        preventCsvInjection: true,
+                        fieldTitleMap: { header: title }
+                    })
+                },
+                {
+                    name: 'keys[].title titles',
+                    convert: (title: string) => json2csv([{ header: 'value' }], {
+                        preventCsvInjection: true,
+                        keys: [{ field: 'header', title }]
+                    })
+                }
+            ];
+
+            headerSources.forEach(({ name, convert }) => {
+                it(`should prevent CSV injection in ${name} when preventCsvInjection is specified`, () => {
+                    headerInjectionCases.forEach(({ input, expected }) => {
+                        assert.equal(convert(input), `${expected}\nvalue`);
+                    });
+                });
+            });
+
+            it('should resolve custom titles before sanitizing colliding field names', () => {
+                const csv = json2csv([{ '=name': 'first', name: 'second' }], {
+                    preventCsvInjection: true,
+                    fieldTitleMap: { name: 'Other column' },
+                    trimHeaderFields: true
+                });
+
+                assert.equal(csv, 'name,Other column\nfirst,second');
+            });
+
+            it('should resolve keys titles before sanitizing colliding field names', () => {
+                const csv = json2csv([{ '=name': 'first', name: 'second' }], {
+                    preventCsvInjection: true,
+                    keys: ['=name', { field: 'name', title: 'Other column' }],
+                    trimHeaderFields: true
+                });
+
+                assert.equal(csv, 'name,Other column\nfirst,second');
+            });
+
+            it('should keep columns distinct when sanitization creates duplicate field names', () => {
+                const csv = json2csv([{ '=name': 'first', name: 'second' }], {
+                    preventCsvInjection: true
+                });
+
+                assert.equal(csv, 'name,name_2\nfirst,second');
+                assert.deepEqual(csv2json(csv), [{ name: 'first', 'name_2': 'second' }]);
+            });
+
+            it('should generate a nonempty header when sanitization removes the whole field name', () => {
+                const csv = json2csv([{ '=': 'value' }], { preventCsvInjection: true });
+
+                assert.equal(csv, 'column_1\nvalue');
+                assert.deepEqual(csv2json(csv), [{ 'column_1': 'value' }]);
+            });
+
+            it('should keep custom-title columns distinct after sanitization', () => {
+                const fieldTitleMapCsv = json2csv([{ first: 'one', second: 'two' }], {
+                    preventCsvInjection: true,
+                    fieldTitleMap: { first: '=name', second: 'name' }
+                });
+                const keysTitleCsv = json2csv([{ first: 'one', second: 'two' }], {
+                    preventCsvInjection: true,
+                    keys: [{ field: 'first', title: '=name' }, { field: 'second', title: 'name' }]
+                });
+
+                assert.equal(fieldTitleMapCsv, 'name,name_2\none,two');
+                assert.equal(keysTitleCsv, 'name,name_2\none,two');
+                assert.deepEqual(csv2json(fieldTitleMapCsv), [{ name: 'one', 'name_2': 'two' }]);
+                assert.deepEqual(csv2json(keysTitleCsv), [{ name: 'one', 'name_2': 'two' }]);
+            });
+
+            it('should preserve identical custom titles that do not need sanitization', () => {
+                const csv = json2csv([{ first: 'one', second: 'two' }], {
+                    preventCsvInjection: true,
+                    fieldTitleMap: { first: 'Name', second: 'Name' }
+                });
+
+                assert.equal(csv, 'Name,Name\none,two');
+            });
+
+            it('should sanitize generated suffixes and continue checking for collisions', () => {
+                const csv = json2csv([{ first: 'one', second: 'two', third: 'three' }], {
+                    preventCsvInjection: true,
+                    keys: [
+                        { field: 'first', title: '-10' },
+                        { field: 'second', title: '-10' },
+                        { field: 'third', title: '10_2' }
+                    ]
+                });
+
+                assert.equal(csv, '-10,10_3,10_2\none,two,three');
+            });
+
+            it('should retain the next suffix for repeated sanitized header names', () => {
+                const csv = json2csv([{ first: 'one', second: 'two', third: 'three' }], {
+                    preventCsvInjection: true,
+                    keys: [
+                        { field: 'first', title: '=Name' },
+                        { field: 'second', title: '=Name' },
+                        { field: 'third', title: '=Name' }
+                    ]
+                });
+
+                assert.equal(csv, 'Name,Name_2,Name_3\none,two,three');
+            });
+
+            it('should generate nonempty headers for custom titles sanitized to empty', () => {
+                const fieldTitleMapCsv = json2csv([{ field: 'value' }], {
+                    preventCsvInjection: true,
+                    fieldTitleMap: { field: '=' }
+                });
+                const keysTitleCsv = json2csv([{ field: 'value' }], {
+                    preventCsvInjection: true,
+                    keys: [{ field: 'field', title: '=' }]
+                });
+
+                assert.equal(fieldTitleMapCsv, 'column_1\nvalue');
+                assert.equal(keysTitleCsv, 'column_1\nvalue');
+            });
+
+            it('should sanitize headers before escaping custom wrap delimiters', () => {
+                const csv = json2csv([{ '+a,b': 'first', c: 'second' }], {
+                    preventCsvInjection: true,
+                    delimiter: { wrap: '+' }
+                });
+
+                assert.equal(csv, '+a,b+,c\nfirst,second');
+            });
+
+            it('should wrap generated headers containing CR or LF without injection prevention', () => {
+                assert.equal(json2csv([{ 'a\rb': 'value' }]), '"a\rb"\nvalue');
+                assert.equal(json2csv([{ 'a\nb': 'value' }], {
+                    delimiter: { eol: '\r\n' }
+                }), '"a\nb"\r\nvalue');
+            });
+
+            it('should wrap custom titles containing CR or LF without injection prevention', () => {
+                assert.equal(json2csv([{ header: 'value' }], {
+                    fieldTitleMap: { header: 'a\rb' }
+                }), '"a\rb"\nvalue');
+                assert.equal(json2csv([{ header: 'value' }], {
+                    keys: [{ field: 'header', title: 'a\nb' }],
+                    delimiter: { eol: '\r\n' }
+                }), '"a\nb"\r\nvalue');
+            });
+
+            it('should trim wrapped nested header components while preserving outer whitespace', () => {
+                const record = [{ ' a ': { ' b,c ': 1 } }];
+
+                assert.equal(json2csv(record, {
+                    trimHeaderFields: true,
+                    escapeHeaderNestedDots: true
+                }), '" a.b,c "\n1');
+                assert.equal(json2csv(record, {
+                    trimHeaderFields: true,
+                    escapeHeaderNestedDots: false
+                }), '" a.b,c "\n1');
+            });
+
+            it('should wrap boolean headers produced by CSV injection sanitization', () => {
+                assert.equal(json2csv([{ '=true': 1, '=false': 2 }], {
+                    preventCsvInjection: true,
+                    wrapBooleans: true
+                }), '"true","false"\n1,2');
+                assert.equal(json2csv([{ header: 1 }], {
+                    preventCsvInjection: true,
+                    wrapBooleans: true,
+                    fieldTitleMap: { header: '=true' }
+                }), '"true"\n1');
+                assert.equal(json2csv([{ header: 1 }], {
+                    preventCsvInjection: true,
+                    wrapBooleans: true,
+                    keys: [{ field: 'header', title: '=false' }]
+                }), '"false"\n1');
             });
 
             // Test case for #184
@@ -1264,6 +1639,16 @@ export function runTests() {
                     'Road 2,2';
                 csv = json2csv(jsonTestData.deepNestedArrays.seven_levels_deep, options);
                 assert.equal(csv, expectedCSV);
+            });
+
+            it('should sort the provided keys when unwinding arrays', () => {
+                const data = [{ b: [{ c: 1 }, { c: 2 }], a: 3 }],
+                    options = { keys: ['b.c', 'a'], unwindArrays: true };
+
+                assert.equal(json2csv(data, { ...options, sortHeader: true }), 'a,b.c\n3,1\n3,2');
+                assert.equal(json2csv(data, { ...options, sortHeader: (a: string, b: string) => a.localeCompare(b) }),
+                    'a,b.c\n3,1\n3,2');
+                assert.equal(json2csv(data, options), 'b.c,a\n1,3\n2,3');
             });
 
             it('should unwind an array field that is an object in another document', () => {

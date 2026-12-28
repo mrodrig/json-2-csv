@@ -41,7 +41,8 @@ export function buildJ2COptions(opts: Json2CsvOptions): DefaultJson2CsvOptions {
             wrap: opts?.delimiter?.wrap || defaultJson2CsvOptions.delimiter.wrap,
             eol: opts?.delimiter?.eol || defaultJson2CsvOptions.delimiter.eol,
         },
-        fieldTitleMap: opts?.fieldTitleMap || Object.create({}),
+        // Copied since the titles of the provided keys are added to it
+        fieldTitleMap: { ...opts?.fieldTitleMap },
     };
 }
 

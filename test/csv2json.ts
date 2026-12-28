@@ -1079,6 +1079,21 @@ export function runTests() {
                 }
             });
 
+            it('should trim the whitespace next to a backslash when trimming header fields', () => {
+                const convert = (header: string, trimHeaderFields: boolean) => csv2json(`${header}\n1`, { trimHeaderFields });
+
+                for (const [header, trimmed] of [
+                    ['a\\ ', 'a\\'],
+                    ['a\\ \t ', 'a\\'],
+                    [' \\a ', '\\a'],
+                    [' \\ ', '\\'],
+                    ['a . b\\ ', 'a.b\\'],
+                    ['a\\\\ . \\b', 'a\\\\.\\b']
+                ]) {
+                    assert.deepEqual(convert(header, true), convert(trimmed, false));
+                }
+            });
+
             it('should trim field values and still convert to json', () => {
                 const json = csv2json(csvTestData.trimFields, {
                     trimFieldValues: true
