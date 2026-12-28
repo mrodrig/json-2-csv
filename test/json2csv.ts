@@ -789,6 +789,91 @@ export function runTests() {
                 assert.equal(csv, csvTestData.excludeKeyPattern);
             });
 
+            it('should not exclude keys that only start with the same characters as an excluded string key', () => {
+                const csv = json2csv([{ id: 1, identifier: 'abc', name: 'foo' }], {
+                    excludeKeys: ['id']
+                });
+
+                assert.equal(csv, 'identifier,name\nabc,foo');
+            });
+
+            it('should exclude keys nested under an excluded string key, but not under a longer key', () => {
+                const rows = [{ arr: [{ a: 1 }], arrival: [{ a: 2 }] }];
+
+                ['arr', 'arr.', 'arr.a'].forEach((excludedKey) => {
+                    const csv = json2csv(rows, { expandArrayObjects: true, excludeKeys: [excludedKey] });
+                    assert.equal(csv, 'arrival.a\n2', `excludeKeys: ['${excludedKey}']`);
+                });
+            });
+
+            it('should exclude keys with nested dots in them under an excluded string key', () => {
+                const csv = json2csv([{ 'baz.a': 1, bazaar: 2 }], { excludeKeys: ['baz'] });
+
+                assert.equal(csv, 'bazaar\n2');
+            });
+
+            it('should exclude keys with nested dots in them under an excluded string key when expanding array objects', () => {
+                const csv = json2csv([{ arr: [{ 'baz.a': 1, bazaar: 2 }] }], {
+                    expandArrayObjects: true,
+                    excludeKeys: ['arr.baz']
+                });
+
+                assert.equal(csv, 'arr.bazaar\n2');
+            });
+
+            it('should match every alternative of an excluded string key up to the end of a path segment', () => {
+                const csv = json2csv([{ a: 1, ab: 2, abc: 3, 'ab.c': 4 }], { excludeKeys: ['a|ab'] });
+
+                assert.equal(csv, 'abc\n3');
+            });
+
+            it('should match an excluded string key with escaped special characters up to the end of a path segment', () => {
+                const csv = json2csv([{ 'a+b (c)': 1, 'a+b (c)d': 2 }], { excludeKeys: ['a\\+b \\(c\\)'] });
+
+                assert.equal(csv, 'a+b (c)d\n2');
+            });
+
+            // Requiring a boundary after these would make the RegExp backtrack exponentially on the longer keys
+            it('should exclude keys that start with a match of a string key with a group or quantifier', () => {
+                const patterns: [string, string][] = [
+                    ['ar+', 'arrival'],
+                    ['a?b', 'abc'],
+                    ['a{2}', 'aab'],
+                    ['(a|ab)', 'abc'],
+                    ['(a+)+', `${'a'.repeat(24)}x`],
+                    ['(?:\\w+\\.?)+', 'customer_shipping_address-line'],
+                    ['(a|a)'.repeat(20), `${'a'.repeat(20)}x`]
+                ];
+
+                patterns.forEach(([excludedKey, key]) => {
+                    const csv = json2csv([{ [key]: 1, '-': 2 }], { excludeKeys: [excludedKey] });
+                    assert.equal(csv, '-\n2', `excludeKeys: ['${excludedKey}']`);
+                });
+            });
+
+            it('should not backtrack exponentially on a long key that nearly matches an excluded string key with nested quantifiers', () => {
+                const key = `${'a'.repeat(26)}x`,
+                    start = Date.now(),
+                    csv = json2csv([{ [key]: 1, name: 'foo' }], { excludeKeys: ['(a+)+'] });
+
+                assert.equal(csv, 'name\nfoo');
+                assert.ok(Date.now() - start < 1000, 'conversion should complete within a second');
+            });
+
+            it('should match every alternative of an excluded string key with a quantifier only at the start of a key', () => {
+                const csv = json2csv([{ identifier: 1, name: 2, surname: 3 }], { excludeKeys: ['id|name+'] });
+
+                assert.equal(csv, 'surname\n3');
+            });
+
+            it('should still exclude keys by partial name with a RegExp', () => {
+                const csv = json2csv([{ id: 1, identifier: 'abc', name: 'foo' }], {
+                    excludeKeys: [/^id/]
+                });
+
+                assert.equal(csv, 'name\nfoo');
+            });
+
             // Test case for #245
             it('should not escape nested dots in keys with nested dots in them if turned on via the option', () => {
                 const csv = json2csv(jsonTestData.nestedDotKeys, { escapeHeaderNestedDots: true }); // Default option value
