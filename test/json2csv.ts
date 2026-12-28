@@ -548,6 +548,21 @@ export function runTests() {
                 }
             });
 
+            it('should omit collected objects only when their fields are expanded', () => {
+                const rows = [{ p: { a: [{ b: 1 }] } }, { p: { a: [] } }];
+                const opts = { unwindArrays: true, expandArrayObjects: true, excludeKeys: [/^p$/] };
+                const covered = { p: [{ a: { b: 2 } }, { a: { b: 3 } }] };
+                assert.equal(json2csv([...rows, covered], opts), 'p.a.b\n1\nnull\n"[2,3]"');
+                const extra = { p: [{ a: { b: 2 } }, { a: { c: 3 } }] };
+                assert.equal(json2csv([...rows, extra], opts), 'p.a.b,p.a\n1,"{""b"":1}"\nnull,\n2,"[{""b"":2},{""c"":3}]"');
+            });
+
+            it('should preserve collected objects mixed with primitives', () => {
+                const rows = [{ p: { a: [{ b: 1 }] } }, { p: { a: [] } }, { p: [{ a: { b: 2 } }, { a: false }, { a: 'x' }] }];
+                const opts = { unwindArrays: true, expandArrayObjects: true, excludeKeys: [/^p$/] };
+                assert.equal(json2csv(rows, opts), 'p.a.b,p.a\n1,"{""b"":1}"\nnull,\n2,"[{""b"":2},false,""x""]"');
+            });
+
             it('should keep a zero collected through an excluded parent array', () => {
                 const rows = [{ p: { a: [{ b: 1 }] } }, { p: { a: [] } }, { p: [{ a: 0 }] }];
                 const opts = { unwindArrays: true, expandArrayObjects: true, excludeKeys: [/^p$/] };

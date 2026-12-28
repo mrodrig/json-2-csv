@@ -318,8 +318,18 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                     // Those values still need this column, just like scalars.
                     return params.records.some(record => {
                         const value = evaluatePath(record, field);
+                        if (Array.isArray(value)) {
+                            // Drop a collected array only if every object is covered by child columns.
+                            return value.some(item => {
+                                if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+                                    return true;
+                                }
+                                const keys = getFieldNameList([item])[0];
+                                return !keys.length || keys.some(key => !params.headerFields.includes(field + '.' + key));
+                            });
+                        }
                         return value !== '' && value !== undefined &&
-                            (value === null || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length === 0);
+                            (value === null || typeof value !== 'object' || Object.keys(value).length === 0);
                     });
                 });
             }
