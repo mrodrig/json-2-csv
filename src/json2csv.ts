@@ -149,7 +149,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         // #185 - generate a keys list to avoid finding native Map() methods
         const fieldTitleMapKeys = Object.keys(options.fieldTitleMap);
 
-        const headerCells = params.headerFields.map(function (field) {
+        const resolvedHeaders = params.headerFields.map(function (field) {
             const lookupKey = trimHeaderField(field),
                 hasCustomTitle = fieldTitleMapKeys.includes(lookupKey),
                 preserveWhitespace = options.prependHeader &&
@@ -173,13 +173,37 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             const resolvedHeaderKey = headerKey;
             headerKey = preventCsvInjectionString(headerKey);
 
+            return {
+                headerKey,
+                wrapBoolean: options.wrapBooleans &&
+                    (hasCustomTitle || preserveWhitespace || headerKey !== resolvedHeaderKey) &&
+                    (headerKey === 'true' || headerKey === 'false')
+            };
+        });
+
+        const usedHeaders = new Set<string>();
+        const headerCells = resolvedHeaders.map(({ headerKey: resolvedHeaderKey, wrapBoolean }, index) => {
+            let headerKey = resolvedHeaderKey;
+
+            if (options.preventCsvInjection) {
+                const baseHeaderKey = headerKey || `column_${index + 1}`;
+                let suffix = 2;
+                headerKey = baseHeaderKey;
+
+                while (usedHeaders.has(headerKey)) {
+                    headerKey = `${baseHeaderKey}_${suffix}`;
+                    suffix += 1;
+                }
+
+                usedHeaders.add(headerKey);
+            }
+
             if (options.wrapAllFields ||
                 headerKey.includes(options.delimiter.field) ||
                 headerKey.includes(options.delimiter.wrap) ||
                 includesEol(headerKey) ||
                 headerKey.match(crlfSearchRegex) !== null ||
-                options.wrapBooleans && (hasCustomTitle || preserveWhitespace || headerKey !== resolvedHeaderKey) &&
-                    (headerKey === 'true' || headerKey === 'false')) {
+                wrapBoolean) {
                 return wrapFieldValueWithMeta(headerKey);
             }
 
@@ -415,8 +439,9 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
     }
 
     function preventCsvInjectionString(fieldValue: string): string {
-        if (options.preventCsvInjection && !utils.isNumber(fieldValue)) {
-            return fieldValue.replace(/^[ \t\r]*(?:[=+\-@\t\r][ \t\r]*)+/, '');
+        const hasLeadingControlCharacter = /^[ ]*[\t\r]/.test(fieldValue);
+        if (options.preventCsvInjection && (!utils.isNumber(fieldValue) || hasLeadingControlCharacter)) {
+            return fieldValue.replace(/^[ \t\r]*(?:[=+\-@\t\r][ \t\r]*(?=[=+\-@\t\r]))*[=+\-@\t\r]/, '');
         }
         return fieldValue;
     }

@@ -1270,8 +1270,10 @@ export function runTests() {
                 { input: '-1+2', expected: '1+2' },
                 { input: '\t=SUM(A1:A2)', expected: 'SUM(A1:A2)' },
                 { input: '\r+SUM(A1:A2)', expected: 'SUM(A1:A2)' },
+                { input: '\t123', expected: '123' },
                 { input: '   =SUM(A1:A2)', expected: 'SUM(A1:A2)' },
                 { input: '= =SUM(A1:A2)', expected: 'SUM(A1:A2)' },
+                { input: '= hello', expected: ' hello' },
                 { input: 'Normal Header', expected: 'Normal Header' },
                 { input: 'Product Name', expected: 'Product Name' },
                 { input: '-10', expected: '-10' }
@@ -1323,6 +1325,52 @@ export function runTests() {
                 });
 
                 assert.equal(csv, 'name,Other column\nfirst,second');
+            });
+
+            it('should keep columns distinct when sanitization creates duplicate field names', () => {
+                const csv = json2csv([{ '=name': 'first', name: 'second' }], {
+                    preventCsvInjection: true
+                });
+
+                assert.equal(csv, 'name,name_2\nfirst,second');
+                assert.deepEqual(csv2json(csv), [{ name: 'first', 'name_2': 'second' }]);
+            });
+
+            it('should generate a nonempty header when sanitization removes the whole field name', () => {
+                const csv = json2csv([{ '=': 'value' }], { preventCsvInjection: true });
+
+                assert.equal(csv, 'column_1\nvalue');
+                assert.deepEqual(csv2json(csv), [{ 'column_1': 'value' }]);
+            });
+
+            it('should keep custom-title columns distinct after sanitization', () => {
+                const fieldTitleMapCsv = json2csv([{ first: 'one', second: 'two' }], {
+                    preventCsvInjection: true,
+                    fieldTitleMap: { first: '=name', second: 'name' }
+                });
+                const keysTitleCsv = json2csv([{ first: 'one', second: 'two' }], {
+                    preventCsvInjection: true,
+                    keys: [{ field: 'first', title: '=name' }, { field: 'second', title: 'name' }]
+                });
+
+                assert.equal(fieldTitleMapCsv, 'name,name_2\none,two');
+                assert.equal(keysTitleCsv, 'name,name_2\none,two');
+                assert.deepEqual(csv2json(fieldTitleMapCsv), [{ name: 'one', 'name_2': 'two' }]);
+                assert.deepEqual(csv2json(keysTitleCsv), [{ name: 'one', 'name_2': 'two' }]);
+            });
+
+            it('should generate nonempty headers for custom titles sanitized to empty', () => {
+                const fieldTitleMapCsv = json2csv([{ field: 'value' }], {
+                    preventCsvInjection: true,
+                    fieldTitleMap: { field: '=' }
+                });
+                const keysTitleCsv = json2csv([{ field: 'value' }], {
+                    preventCsvInjection: true,
+                    keys: [{ field: 'field', title: '=' }]
+                });
+
+                assert.equal(fieldTitleMapCsv, 'column_1\nvalue');
+                assert.equal(keysTitleCsv, 'column_1\nvalue');
             });
 
             it('should sanitize headers before escaping custom wrap delimiters', () => {
