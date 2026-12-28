@@ -694,6 +694,15 @@ export function runTests() {
                 });
             });
 
+            it('should not backtrack exponentially on a long key that nearly matches an excluded string key with nested quantifiers', () => {
+                const key = `${'a'.repeat(26)}x`,
+                    start = Date.now(),
+                    csv = json2csv([{ [key]: 1, name: 'foo' }], { excludeKeys: ['(a+)+'] });
+
+                assert.equal(csv, 'name\nfoo');
+                assert.ok(Date.now() - start < 1000, 'conversion should complete within a second');
+            });
+
             it('should match every alternative of an excluded string key with a quantifier only at the start of a key', () => {
                 const csv = json2csv([{ identifier: 1, name: 2, surname: 3 }], { excludeKeys: ['id|name+'] });
 
