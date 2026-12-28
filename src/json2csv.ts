@@ -119,44 +119,13 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         return fieldNames;
     }
 
-    /**
-     * Trims the header fields, if the user desires them to be trimmed.
-     */
-    function trimHeaderFields(params: Json2CsvParams) {
+    function trimHeaderField(field: string) {
         if (options.trimHeaderFields) {
-            params.headerFields = params.headerFields.map((field) => field.split('.')
+            return field.split('.')
                 .map((component) => component.trim())
-                .join('.')
-            );
+                .join('.');
         }
-        return params;
-    }
-
-    /**
-     * Wrap the headings, if desired by the user.
-     */
-    function wrapHeaderFields(params: Json2CsvParams) {
-        // only perform this if we are actually prepending the header
-        if (options.prependHeader) {
-            // When every field is wrapped, all header wrapping is deferred until after
-            //   trimming and title resolution (see generateCsvHeader) so that neither
-            //   surrounding whitespace nor wrap delimiters interfere with either step
-            if (options.wrapAllFields) {
-                return params;
-            }
-
-            // Fields that only need wrapping because of a custom end of line delimiter are
-            //   also left for generateCsvHeader, for the same reason. So are fields with a custom
-            //   title, which is specified by the unwrapped field
-            const fieldTitleMapKeys = Object.keys(options.fieldTitleMap),
-                trimmedFields = trimHeaderFields({ ...params }).headerFields;
-
-            params.headerFields = params.headerFields.map((field, index) =>
-                fieldTitleMapKeys.includes(trimmedFields[index])
-                    ? field
-                    : wrapFieldValueIfNecessary(preventCsvInjectionString(field), false));
-        }
-        return params;
+        return field;
     }
 
     /**
@@ -167,40 +136,39 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         const fieldTitleMapKeys = Object.keys(options.fieldTitleMap);
 
         const headerCells = params.headerFields.map(function (field) {
+            const lookupKey = trimHeaderField(field),
+                hasCustomTitle = fieldTitleMapKeys.includes(lookupKey),
+                preserveWhitespace = options.prependHeader &&
+                    !options.wrapAllFields &&
+                    !hasCustomTitle &&
+                    (field.includes(options.delimiter.field) ||
+                        field.includes(options.delimiter.wrap) ||
+                        field.match(crlfSearchRegex) !== null ||
+                        options.wrapBooleans && (field === 'true' || field === 'false'));
             let headerKey = field;
-            // When wrapAllFields is specified, header wrapping is deferred until after
-            //   trimming and title resolution; fields wrapped in wrapHeaderFields (i.e.
-            //   when wrapAllFields is not specified) never need wrapping again here.
-            //   Fields without a wrap delimiter were not wrapped there, but may still
-            //   contain a custom end of line delimiter, or another delimiter once dots are unescaped
-            let needsWrap = options.wrapAllFields || !field.includes(options.delimiter.wrap);
-            let wrapped = !options.wrapAllFields && field.includes(options.delimiter.wrap);
 
             // If a custom field title was provided for this field, use that
-            if (fieldTitleMapKeys.includes(field)) {
-                // Wrap the title the same way field names and record values are wrapped,
-                // since a title may contain the field delimiter, wrap delimiter, or a line break.
-                const result = wrapFieldValueWithMeta(preventCsvInjectionString(options.fieldTitleMap[field]));
-                headerKey = result.value;
-                wrapped = result.wrapped;
-                needsWrap = false;
+            if (hasCustomTitle) {
+                headerKey = options.fieldTitleMap[lookupKey];
             } else if (!options.escapeHeaderNestedDots) {
                 // Otherwise, if the user doesn't want nested dots in keys to be escaped, then unescape them
-                headerKey = headerKey.replace(/\\\./g, '.');
+                headerKey = (preserveWhitespace ? field : lookupKey).replace(/\\\./g, '.');
+            } else if (!preserveWhitespace) {
+                headerKey = lookupKey;
             }
 
             headerKey = preventCsvInjectionString(headerKey);
 
-            if (needsWrap && (options.wrapAllFields ||
+            if (options.wrapAllFields ||
                 headerKey.includes(options.delimiter.field) ||
                 headerKey.includes(options.delimiter.wrap) ||
-                includesEol(headerKey))) {
-                const result = wrapFieldValueWithMeta(headerKey);
-                headerKey = result.value;
-                wrapped = result.wrapped;
+                includesEol(headerKey) ||
+                options.wrapBooleans && (hasCustomTitle || preserveWhitespace) &&
+                    (headerKey === 'true' || headerKey === 'false')) {
+                return wrapFieldValueWithMeta(headerKey);
             }
 
-            return { value: headerKey, wrapped };
+            return { value: headerKey, wrapped: false };
         });
 
         params.header = joinRowAndProtectEol(headerCells);
@@ -491,10 +459,6 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         return { value: fieldValue, wrapped };
     }
 
-    function wrapFieldValueIfNecessary(fieldValue: string, checkEol = true) {
-        return wrapFieldValueWithMeta(fieldValue, checkEol).value;
-    }
-
     /**
      * Joins row cells by the field delimiter and wraps any unwrapped cell participating in
      * an unquoted occurrence of a custom EOL delimiter that crosses a field boundary.
@@ -609,9 +573,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         };
         const unwinded = unwindRecordsIfNecessary(headerFields);
         const processed = processRecords(unwinded);
-        const wrapped = wrapHeaderFields(processed);
-        const trimmed = trimHeaderFields(wrapped);
-        const generated = generateCsvHeader(trimmed);
+        const generated = generateCsvHeader(processed);
 
         return generateCsvFromComponents(generated);
     }

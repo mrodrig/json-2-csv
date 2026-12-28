@@ -1304,6 +1304,35 @@ export function runTests() {
                 });
             });
 
+            it('should resolve custom titles before sanitizing colliding field names', () => {
+                const csv = json2csv([{ '=name': 'first', name: 'second' }], {
+                    preventCsvInjection: true,
+                    fieldTitleMap: { name: 'Other column' },
+                    trimHeaderFields: true
+                });
+
+                assert.equal(csv, 'name,Other column\nfirst,second');
+            });
+
+            it('should resolve keys titles before sanitizing colliding field names', () => {
+                const csv = json2csv([{ '=name': 'first', name: 'second' }], {
+                    preventCsvInjection: true,
+                    keys: ['=name', { field: 'name', title: 'Other column' }],
+                    trimHeaderFields: true
+                });
+
+                assert.equal(csv, 'name,Other column\nfirst,second');
+            });
+
+            it('should sanitize headers before escaping custom wrap delimiters', () => {
+                const csv = json2csv([{ '+a,b': 'first', c: 'second' }], {
+                    preventCsvInjection: true,
+                    delimiter: { wrap: '+' }
+                });
+
+                assert.equal(csv, '+a,b+,c\nfirst,second');
+            });
+
             // Test case for #184
             it('should handle keys with nested dots when expanding and unwinding arrays', () => {
                 const csv = json2csv(jsonTestData.nestedDotKeysWithArrayExpandedUnwound, {
