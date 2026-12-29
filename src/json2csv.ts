@@ -106,8 +106,18 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
     /**
      * Removes the escaping from the dots in a key path. Paths under expanded arrays can be escaped more than once
      */
-    function unescapeDots(keyPath: string) {
-        return keyPath.replace(/\\+\.?/g, (match) => match.endsWith('.') ? '.' : match);
+    function unescapeDots(keyPath: string, escapedDots?: Map<number, number>) {
+        let removed = 0;
+        return keyPath.replace(/\\+\.?/g, (match, offset: number) => {
+            if (!match.endsWith('.')) {
+                return match;
+            }
+
+            const backslashes = match.length - 1;
+            escapedDots?.set(offset - removed, backslashes);
+            removed += backslashes;
+            return '.';
+        });
     }
 
     /**
@@ -115,12 +125,24 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
      */
     function filterExcludedKeys(keyPaths: string[]) {
         if (options.excludeKeys && options.excludeKeysMode === 'literal') {
-            // The trailing dot makes each prefix end on a path segment, so 'id' excludes 'id' and 'id.a', but not 'identifier'
-            const excludedPrefixes = options.excludeKeys.map((excludedKey) => `${unescapeDots(String(excludedKey))}.`);
+            const excludedPrefixes = options.excludeKeys.map((excludedKey) => {
+                const key = unescapeDots(String(excludedKey));
+                let boundary = key.length;
+                while (boundary > 0 && key[boundary - 1] === '\\') {
+                    boundary--;
+                }
+                return { key, prefix: key.slice(0, boundary) + '.', backslashes: key.length - boundary };
+            });
+            const hasBackslashEnding = excludedPrefixes.some(({ backslashes }) => backslashes > 0);
 
             return keyPaths.filter((keyPath) => {
-                const path = `${unescapeDots(keyPath)}.`;
-                return !excludedPrefixes.some((prefix) => path.startsWith(prefix));
+                const escapedDots = hasBackslashEnding ? new Map<number, number>() : undefined;
+                const path = unescapeDots(keyPath, escapedDots);
+                return !excludedPrefixes.some(({ key, prefix, backslashes }) => {
+                    // A run before a dot may be part of the parent name or include extra escaping from array expansion.
+                    return path === key || (path.startsWith(prefix) &&
+                        (escapedDots?.get(prefix.length - 1) ?? 0) >= backslashes);
+                });
             });
         }
 

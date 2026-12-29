@@ -902,8 +902,74 @@ export function runTests() {
             it('should not confuse keys that end in a backslash in literal mode', () => {
                 const rows = [{ a: 1, 'a\\': 2, 'a.b': 3, keep: 4 }];
 
-                assert.equal(json2csv(rows, { excludeKeys: ['a\\'], excludeKeysMode: 'literal' }), 'a,a\\.b,keep\n1,3,4');
+                assert.equal(json2csv(rows, { excludeKeys: ['a\\'], excludeKeysMode: 'literal' }), 'a,keep\n1,4');
                 assert.equal(json2csv(rows, { excludeKeys: ['a'], excludeKeysMode: 'literal' }), 'a\\,keep\n2,4');
+            });
+
+            it('should exclude descendants of a key ending in one backslash in literal mode', () => {
+                assert.equal(json2csv(jsonTestData.excludeKeyTrailingBackslash, {
+                    excludeKeys: ['a\\'], excludeKeysMode: 'literal'
+                }), csvTestData.excludeKeyTrailingBackslash);
+                assert.equal(json2csv([{ 'a\\': { b: 1 }, keep: 2 }], {
+                    excludeKeys: ['a'], excludeKeysMode: 'literal'
+                }), 'keep\n2');
+            });
+
+            it('should use the backslash count at the descendant boundary in literal mode', () => {
+                const rows = [{ 'a\\\\': { b: 1 }, 'a\\\\.b': 2, 'a\\': 3, 'a.b': 4, keep: 5 }];
+
+                assert.equal(json2csv(rows, {
+                    excludeKeys: ['a\\\\'], excludeKeysMode: 'literal'
+                }), 'a\\,a\\.b,keep\n3,4,5');
+                assert.equal(json2csv(rows, {
+                    excludeKeys: ['a\\'], excludeKeysMode: 'literal'
+                }), 'keep\n5');
+                assert.equal(json2csv([{ 'a\\\\': 1, keep: 2 }], {
+                    excludeKeys: ['a\\'], excludeKeysMode: 'literal'
+                }), 'a\\\\,keep\n1,2');
+            });
+
+            it('should exclude descendants of a nested key ending in a backslash in literal mode', () => {
+                const rows = [{ x: { 'a\\': { b: 1 }, a: { b: 2 } }, keep: 3 }];
+
+                assert.equal(json2csv(rows, {
+                    excludeKeys: ['x.a\\'], excludeKeysMode: 'literal'
+                }), 'x.a.b,keep\n2,3');
+            });
+
+            it('should exclude descendants of backslash-ending keys through expanded arrays in literal mode', () => {
+                const rows = [{ items: [{ 'a\\': { b: 1 }, tags: [{ 'a\\\\': { b: 2 } }] }], keep: 3 }];
+
+                assert.equal(json2csv(rows, {
+                    expandArrayObjects: true, excludeKeys: ['items.a\\', 'items.tags.a\\\\'], excludeKeysMode: 'literal'
+                }), 'keep\n3');
+            });
+
+            it('should exclude descendants of backslash-ending keys revealed by unwinding in literal mode', () => {
+                const rows = [{ items: [
+                    { tags: [{ 'd\\\\': { b: 1 }, 'a\\': { b: 2 }, 'a.b': 3, id: 'x' }] },
+                    { tags: [{ 'd\\\\': { b: 4 }, 'a\\': { b: 5 }, 'a.b': 6, id: 'y' }] }
+                ], keep: 5 }];
+
+                for (const expandArrayObjects of [false, true]) {
+                    assert.equal(json2csv(rows, {
+                        expandArrayObjects, unwindArrays: true,
+                        excludeKeys: ['items.tags.a\\', 'items.tags.d\\\\'], excludeKeysMode: 'literal'
+                    }), 'items.tags.id,keep\nx,5\ny,5');
+                }
+            });
+
+            it('should exclude descendants of backslash-ending array keys when using indexes in literal mode', () => {
+                const rows = [{ x: { 'a\\\\': [{ b: 1 }, { b: 2 }], keep: 3 } }];
+
+                for (const expandArrayObjects of [false, true]) {
+                    for (const unwindArrays of [false, true]) {
+                        assert.equal(json2csv(rows, {
+                            expandArrayObjects, unwindArrays, arrayIndexesAsKeys: true,
+                            excludeKeys: ['x.a\\\\'], excludeKeysMode: 'literal'
+                        }), 'x.keep\n3');
+                    }
+                }
             });
 
             it('should exclude keys of objects nested in expanded array objects in literal mode', () => {

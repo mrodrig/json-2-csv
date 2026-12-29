@@ -48,6 +48,7 @@ export default {
     falsyValues: require('../data/json/falsyValues.json'),
     newlineWithWrapDelimiters: require('../data/json/newlineWithWrapDelimiters'),
     excludeKeyPattern: require('../data/json/excludeKeyPattern'),
+    excludeKeyTrailingBackslash: require('../data/json/excludeKeyTrailingBackslash.json'),
     wildcardMatch: require('../data/json/wildcardMatch.json'),
     arrayIndexesAsKeys: require('../data/json/arrayIndexesAsKeys.json'),
     keyWithEndingDot: require('../data/json/keyWithEndingDot.json'),
