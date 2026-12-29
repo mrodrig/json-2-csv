@@ -1043,12 +1043,24 @@ export function runTests() {
                     '\\.x,keep\n2,3');
                 assert.equal(json2csv([{ '': 1, '.x': 2, keep: 3 }], { excludeKeys: [''], excludeKeysMode: 'literal' }),
                     '\\.x,keep\n2,3');
+                assert.equal(json2csv([{ '.x': 2, keep: 3 }], {
+                    keys: ['.x', 'keep'], excludeKeys: [''], excludeKeysMode: 'literal'
+                }), '.x,keep\n2,3');
             });
 
             it('should still exclude provided paths nested under an empty key in literal mode', () => {
                 const csv = json2csv([{ '': { x: 1 }, keep: 2 }], { keys: ['.x', 'keep'], excludeKeys: [''], excludeKeysMode: 'literal' });
 
                 assert.equal(csv, 'keep\n2');
+            });
+
+            it('should exclude empty-key descendants when explicit dotted keys span mixed record shapes', () => {
+                const csv = json2csv([
+                    { '.x': 1, keep: 2 },
+                    { '': { x: 3 }, keep: 4 }
+                ], { keys: ['.x', 'keep'], excludeKeys: [''], excludeKeysMode: 'literal' });
+
+                assert.equal(csv, 'keep\n2\n4');
             });
 
             it('should exclude literal keys from the provided keys', () => {
