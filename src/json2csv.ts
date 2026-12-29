@@ -527,7 +527,8 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
      */
     function includesFieldDelimiter(fieldValue: string) {
         const fieldDelimiter = options.delimiter.field;
-        return (fieldValue + fieldDelimiter).indexOf(fieldDelimiter) < fieldValue.length;
+        return fieldValue.includes(fieldDelimiter) ||
+            (fieldValue + fieldDelimiter).indexOf(fieldDelimiter) < fieldValue.length;
     }
 
     /**

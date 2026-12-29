@@ -289,6 +289,11 @@ export function runTests() {
                 assert.deepEqual(csv2json(csv, { delimiter }), records);
             });
 
+            it('should wrap an empty value when the field delimiter is empty', () => {
+                const csv = json2csv([{ a: '' }], { delimiter: { field: '' } });
+                assert.equal(csv, '"a"\n""');
+            });
+
             it('should wrap a header field and a field value that end with part of the field delimiter', () => {
                 const csv = json2csv([{ 'a|': 'x|', b: 'y' }], {
                     delimiter: { field: '||' }

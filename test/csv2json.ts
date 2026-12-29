@@ -624,6 +624,13 @@ export function runTests() {
                 });
             });
 
+            ['a"', '"a'].forEach((field) => {
+                it(`should keep an escaped wrap in a value when the field delimiter contains the wrap (${field})`, () => {
+                    assert.deepEqual(csv2json('h\n"""a"\nb\n"""a"', { delimiter: { field } }),
+                        [{ h: '"a' }, { h: 'b' }, { h: '"a' }]);
+                });
+            });
+
             it('should round-trip values that hold part of a multi-character field delimiter', () => {
                 const testDelimiter = { delimiter: { field: '||' } },
                     documents = [

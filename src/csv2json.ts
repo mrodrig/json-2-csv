@@ -85,6 +85,10 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             lastCharacterIndex = csv.length - 1,
             eolDelimiterLength = options.delimiter.eol.length,
             fieldDelimiterLength = options.delimiter.field.length,
+            // A longer field delimiter that contains the wrap cannot be told apart from the characters of a
+            //   wrapped value (eg. an escaped wrap), so it does not split fields. Neither does an empty one.
+            canSplitFields = fieldDelimiterLength === 1 ||
+                fieldDelimiterLength > 1 && !options.delimiter.field.includes(options.delimiter.wrap),
             stateVariables = {
                 insideWrapDelimiter: false,
                 parsingValue: true,
@@ -119,7 +123,7 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
          * Returns true when a field delimiter, which may have more than one character, starts at `position`.
          */
         function isFieldDelimiterAt(position: number): boolean {
-            return fieldDelimiterLength > 0 && csv.startsWith(options.delimiter.field, position);
+            return canSplitFields && csv.startsWith(options.delimiter.field, position);
         }
 
         function firstUnescapedWrapFrom(from: number): number {
