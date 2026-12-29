@@ -851,6 +851,28 @@ export function runTests() {
                 assert.deepStrictEqual(json[0], { a: eol + 'a'.repeat(100), b: 'x' });
             });
 
+            it('should not copy the records already converted for every record on a large csv', () => {
+                const recordCount = 1000,
+                    csv = 'a\n' + 'x\n'.repeat(recordCount),
+                    originalConcat = Array.prototype.concat;
+                let copied = 0,
+                    records: object[] = [];
+
+                Array.prototype.concat = function (this: unknown[], ...items: unknown[]) {
+                    copied += this.length;
+                    return originalConcat.apply(this, items);
+                } as typeof originalConcat;
+
+                try {
+                    records = csv2json(csv);
+                } finally {
+                    Array.prototype.concat = originalConcat;
+                }
+
+                assert.equal(records.length, recordCount);
+                assert.ok(copied <= recordCount, `expected at most ${recordCount} copied records, got ${copied}`);
+            });
+
             it('should read a quoted header field that begins with the eol delimiter', () => {
                 // On the header line there is no width to check against and no earlier record to merge
                 //   into, so the closing wrap only has to end the field, with a well formed remainder.

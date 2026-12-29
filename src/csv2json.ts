@@ -752,8 +752,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
         const { skip = 0, limit } = options,
             page = params.recordLines.slice(skip, limit === undefined ? undefined : skip + limit);
 
-        // For each line, create the document and add it to the array of documents
-        return page.reduce((generatedJsonObjects: object[], line: string[]) => {
+        // For each line, create the document
+        return page.map((line: string[]) => {
             // Decoding removes the wraps, so remember which of the fields had them
             const wrapped = line.map((fieldValue) => utils.isStringRepresentation(fieldValue, options));
 
@@ -765,10 +765,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 return fieldValue;
             });
 
-            const generatedDocument = createDocument(params.headerFields, line, wrapped);
-            return generatedJsonObjects.concat(generatedDocument);
-
-        }, []);
+            return createDocument(params.headerFields, line, wrapped);
+        });
     }
 
     /**
