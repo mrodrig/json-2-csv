@@ -766,6 +766,12 @@ export function runTests() {
                 assert.deepStrictEqual(csv2json('"\nabc",x,', { headerFields: ['a', 'b', ''] }), [{ a: '\nabc', b: 'x' }]);
             });
 
+            it('should keep the quotes and whitespace of a wrapped value that is a quoted string', () => {
+                for (const value of ['"hello"\n', '"hello" ', ' "hello" ', '\t"5"', '"a","b" ']) {
+                    assert.deepStrictEqual(csv2json(json2csv([{ a: value, b: 1 }])), [{ a: value, b: 1 }]);
+                }
+            });
+
             it('should keep a value that begins with the eol delimiter and is a double quoted string as text', () => {
                 // json detection reads a double quoted string whatever the configured wrap is, so a value
                 //   that opens with the eol delimiter keeps its quotes and its whitespace.
