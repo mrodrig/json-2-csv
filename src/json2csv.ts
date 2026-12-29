@@ -311,7 +311,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
 
     // A path can resolve to one object or collect objects through an array.
     // Compare each field with the value the CSV reader sees in the same row.
-    function coveredByChildren(record: object, field: string, value: unknown, headers: Set<string>): boolean {
+    function coveredByChildren(record: object, field: string, value: unknown, headers: Set<string>, omitted: Set<string>): boolean {
         const collected = Array.isArray(value);
         const items = collected ? value : [value];
         const columns = new Map<string, unknown[]>();
@@ -322,6 +322,11 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             const keys = getFieldNameList([item])[0];
             return keys.length > 0 && keys.every(key => {
                 const child = field + '.' + key;
+                const expected = evaluatePath(item, key);
+                // Only an empty-array placeholder can disappear with its column.
+                if (omitted.has(child)) {
+                    return !collected && expected === '';
+                }
                 if (!headers.has(child)) {
                     return false;
                 }
@@ -334,7 +339,9 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                     columns.set(child, column);
                 }
                 const cell = columns.get(child)?.[index];
-                return !utils.isEmptyField(cell) && Object.is(cell, evaluatePath(item, key));
+                // Empty entries are filtered out of collected arrays, but a
+                // direct column still carries an explicit null or empty string.
+                return (!collected || !utils.isEmptyField(cell)) && Object.is(cell, expected);
             });
         });
     }
@@ -378,6 +385,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             } else if (source.emptyArrays.size) {
                 // Process deeper paths first so a removed column cannot cover its parent.
                 const headers = new Set(params.headerFields);
+                const omitted = new Set<string>();
                 const candidates = [...source.emptyArrays].sort((a, b) => b.length - a.length);
                 for (const field of candidates) {
                     if (!headers.has(field) || !params.headerFields.some(key => headers.has(key) && key.startsWith(field + '.'))) {
@@ -386,11 +394,17 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                     if (source.records.some(record => containsEmptyString(evaluatePath(record, field)))) {
                         continue;
                     }
+                    const parent = field.split(/(?<!\\)\./).slice(0, -1).join('.');
                     const redundant = params.records.every(record => {
                         const value = evaluatePath(record, field);
-                        return value === undefined || value === '' || coveredByChildren(record, field, value, headers);
+                        // doc-path also returns null when an ancestor is missing.
+                        if (value === null && parent && !evaluatePath(record, parent)) {
+                            return true;
+                        }
+                        return value === undefined || value === '' || coveredByChildren(record, field, value, headers, omitted);
                     });
                     if (redundant) {
+                        omitted.add(field);
                         headers.delete(field);
                     }
                 }

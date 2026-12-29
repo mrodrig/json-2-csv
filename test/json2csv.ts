@@ -548,6 +548,27 @@ export function runTests() {
                 }
             });
 
+            it('should ignore a missing parent path but keep explicit nulls and empty strings', () => {
+                const opts = { unwindArrays: true, expandArrayObjects: true };
+                const rows = [{ p: { a: [{ b: 1 }] } }, { p: { a: [] } }];
+                assert.equal(json2csv([...rows, { q: 1 }], opts), 'p.a.b,q\n1,undefined\nnull,undefined\nnull,1');
+                for (const value of [null, '']) {
+                    assert.equal(json2csv([...rows, { p: { a: value } }], opts),
+                        'p.a.b,p.a\n1,"{""b"":1}"\nnull,\nnull,' + String(value));
+                }
+            });
+
+            it('should omit redundant columns at both levels of nested empty arrays', () => {
+                const opts = { unwindArrays: true, expandArrayObjects: true };
+                const rows = [{ a: [{ b: [{ c: 1 }] }] }, { a: [] }, { a: [{ b: [] }] }];
+                assert.equal(json2csv(rows, opts), 'a.b.c\n1\nnull\nnull');
+                assert.equal(json2csv([...rows].reverse(), opts), 'a.b.c\nnull\nnull\n1');
+                for (const value of [null, '']) {
+                    assert.equal(json2csv([...rows, { a: [{ b: value }] }], opts),
+                        'a.b.c,a.b\n1,"{""c"":1}"\nnull,null\nnull,\nnull,' + String(value));
+                }
+            });
+
             it('should omit collected objects only when their fields are expanded', () => {
                 const rows = [{ p: { a: [{ b: 1 }] } }, { p: { a: [] } }];
                 const opts = { unwindArrays: true, expandArrayObjects: true, excludeKeys: [/^p$/] };
