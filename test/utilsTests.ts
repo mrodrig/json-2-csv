@@ -12,6 +12,7 @@ import {
     isDateRepresentation,
     isEmptyField,
     isError,
+    isInexactInteger,
     isInvalid,
     isNumber,
     isObject,
@@ -169,6 +170,15 @@ export function runTests() {
                 assert.equal(isInvalid(Infinity), true);
                 assert.equal(isInvalid(-Infinity), true);
                 assert.equal(isInvalid(42), false);
+            });
+
+            it('should identify integers whose digits are changed by the JSON parser', () => {
+                for (const value of ['9007199254740993', '-9007199254740993', ' 9007199254740993 ', '1' + '0'.repeat(21)]) {
+                    assert.equal(isInexactInteger(value, JSON.parse(value)), true, value);
+                }
+                for (const value of ['0', '-0', '42', '9007199254740991', '9007199254740992', '1e21', '0.12345678901234567890', '"9007199254740993"']) {
+                    assert.equal(isInexactInteger(value, JSON.parse(value)), false, value);
+                }
             });
         });
 

@@ -176,6 +176,25 @@ export function runTests() {
                 assert.deepEqual(json, jsonTestData.invalidParsedValues);
             });
 
+            // Test case for #270
+            it('should keep integers that a number cannot represent as strings', () => {
+                const records = [{ id: '34343423544543533545' }, { id: '9007199254740993' }, { id: '-9007199254740993' }];
+
+                assert.deepStrictEqual(csv2json('id\n34343423544543533545\n9007199254740993\n-9007199254740993'), records);
+                assert.deepStrictEqual(csv2json(json2csv(records)), records);
+            });
+
+            it('should still convert large numbers that keep their digits', () => {
+                const records = [{ n: Number.MAX_SAFE_INTEGER }, { n: 2 ** 53 }, { n: 12345678901234567000 }, { n: 1e21 }, { n: -1.5e300 }, { n: 0.1 }];
+
+                assert.deepStrictEqual(csv2json(json2csv(records)), records);
+            });
+
+            it('should let a custom parser convert integers that a number cannot represent', () => {
+                assert.deepStrictEqual(csv2json('id\n9007199254740993', { parseValue: JSON.parse }), [{ id: 2 ** 53 }]);
+                assert.deepStrictEqual(csv2json('id\n9007199254740993', { parseValue: BigInt }), [{ id: BigInt('9007199254740993') }]);
+            });
+
             // Test case for #155
             it('should properly convert empty field values if they occur at the end of the csv', () => {
                 const json = csv2json(csvTestData.emptyLastFieldValue);
