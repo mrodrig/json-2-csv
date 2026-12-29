@@ -1045,6 +1045,12 @@ export function runTests() {
                     '\\.x,keep\n2,3');
             });
 
+            it('should still exclude provided paths nested under an empty key in literal mode', () => {
+                const csv = json2csv([{ '': { x: 1 }, keep: 2 }], { keys: ['.x', 'keep'], excludeKeys: [''], excludeKeysMode: 'literal' });
+
+                assert.equal(csv, 'keep\n2');
+            });
+
             it('should exclude literal keys from the provided keys', () => {
                 const csv = json2csv([{ 'a+': 1, aa: 2, b: 3 }], {
                     keys: ['a+', 'aa'],
