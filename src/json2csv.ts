@@ -309,26 +309,32 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         return value === '' || (Array.isArray(value) && value.some(containsEmptyString));
     }
 
-    // A literal dotted key can shadow a child lookup even when the header exists.
-    // Read each child column once, and check the values at their original positions.
-    function coveredByChildren(record: object, field: string, values: unknown[], headers: string[]): boolean {
+    // A path can resolve to one object or collect objects through an array.
+    // Compare each field with the value the CSV reader sees in the same row.
+    function coveredByChildren(record: object, field: string, value: unknown, headers: Set<string>): boolean {
+        const collected = Array.isArray(value);
+        const items = collected ? value : [value];
         const columns = new Map<string, unknown[]>();
-        return values.every((item, index) => {
+        return items.every((item, index) => {
             if (item === null || typeof item !== 'object' || Array.isArray(item)) {
                 return false;
             }
             const keys = getFieldNameList([item])[0];
             return keys.length > 0 && keys.every(key => {
                 const child = field + '.' + key;
+                if (!headers.has(child)) {
+                    return false;
+                }
                 if (!columns.has(child)) {
-                    const column = headers.includes(child) && evaluatePath(record, child);
-                    if (!Array.isArray(column) || column.length !== values.length) {
+                    const resolved = evaluatePath(record, child);
+                    const column = collected ? resolved : [resolved];
+                    if (!Array.isArray(column) || column.length !== items.length) {
                         return false;
                     }
                     columns.set(child, column);
                 }
-                const value = columns.get(child)?.[index];
-                return !utils.isEmptyField(value) && Object.is(value, evaluatePath(item, key));
+                const cell = columns.get(child)?.[index];
+                return !utils.isEmptyField(cell) && Object.is(cell, evaluatePath(item, key));
             });
         });
     }
@@ -370,26 +376,25 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                 const userSelectedFields = convertKeysToHeaderFields();
                 params.headerFields = sortHeaderFields(filterExcludedKeys(userSelectedFields));
             } else if (source.emptyArrays.size) {
-                // An empty array unwinds to ''. Don't let this placeholder add a
-                // second column containing the entire expanded object.
-                params.headerFields = params.headerFields.filter(field => {
-                    if (!source.emptyArrays.has(field) || !params.headerFields.some(key => key.startsWith(field + '.'))) {
-                        return true;
+                // Process deeper paths first so a removed column cannot cover its parent.
+                const headers = new Set(params.headerFields);
+                const candidates = [...source.emptyArrays].sort((a, b) => b.length - a.length);
+                for (const field of candidates) {
+                    if (!headers.has(field) || !params.headerFields.some(key => headers.has(key) && key.startsWith(field + '.'))) {
+                        continue;
                     }
                     if (source.records.some(record => containsEmptyString(evaluatePath(record, field)))) {
-                        return true;
+                        continue;
                     }
-                    // A path through an array can collect values such as [0].
-                    // Those values still need this column, just like scalars.
-                    return params.records.some(record => {
+                    const redundant = params.records.every(record => {
                         const value = evaluatePath(record, field);
-                        if (Array.isArray(value)) {
-                            return !coveredByChildren(record, field, value, params.headerFields);
-                        }
-                        return value !== '' && value !== undefined &&
-                            (value === null || typeof value !== 'object' || Object.keys(value).length === 0);
+                        return value === undefined || value === '' || coveredByChildren(record, field, value, headers);
                     });
-                });
+                    if (redundant) {
+                        headers.delete(field);
+                    }
+                }
+                params.headerFields = params.headerFields.filter(field => headers.has(field));
             }
 
             return params;

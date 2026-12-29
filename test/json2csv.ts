@@ -557,6 +557,17 @@ export function runTests() {
                 assert.equal(json2csv([...rows, extra], opts), 'p.a.b,p.a\n1,"{""b"":1}"\nnull,\n2,"[{""b"":2},{""c"":3}]"');
             });
 
+            it('should keep an indexed object unless every field is present in the child columns', () => {
+                const opts = { unwindArrays: true, expandArrayObjects: true, excludeKeys: [/^p$/] };
+                const input = jsonTestData.unwindIndexedObject;
+                assert.equal(json2csv(input, opts), csvTestData.unwindIndexedObject);
+
+                const rows = input.slice(0, 2);
+                assert.equal(json2csv([...rows, { p: [{ b: 2, c: 3 }] }], opts),
+                    'p.0.b,p.0\n1,"{""b"":1}"\nnull,\n2,"{""b"":2,""c"":3}"');
+                assert.equal(json2csv([...rows, { p: [{ b: 2 }] }], opts), 'p.0.b\n1\nnull\n2');
+            });
+
             it('should keep collected objects when a literal dotted key shadows a child column', () => {
                 const rows = [{ p: { a: [{ b: 1 }] } }, { p: { a: [] } }, { p: [{ a: { b: 2 } }], 'p.a.b': 3 }];
                 const opts = { unwindArrays: true, expandArrayObjects: true, excludeKeys: [/^p$/] };
