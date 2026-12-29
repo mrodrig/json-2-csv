@@ -41,7 +41,7 @@ interface SharedConverterOptions {
    * * If you have a nested object (ie. {info : {name: 'Mike'}}), then set this to ['info.name']
    * * If you want all keys to be converted, then specify null or don't specify the option to utilize the default.
    */
-  keys?: KeysList;
+  keys?: KeysList | null;
 
   /**
    * Should the header fields be trimmed
@@ -71,7 +71,7 @@ export interface Csv2JsonOptions extends Omit<SharedConverterOptions, 'keys'> {
    * * If you have a nested object (ie. {info : {name: 'Mike'}}), then set this to ['info.name']
    * * If you want all keys to be converted, then specify null or don't specify the option to utilize the default.
    */
-  keys?: string[];
+  keys?: string[] | null;
 
   /**
    * Specify the maximum number of records to convert, counted after `skip`.

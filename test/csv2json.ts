@@ -1262,6 +1262,10 @@ export function runTests() {
                 assert.deepEqual(json, jsonTestData.specifiedKeys);
             });
 
+            it('should convert all keys when keys is null', () => {
+                assert.deepEqual(csv2json('a,b\n1,2', { keys: null }), [{ a: 1, b: 2 }]);
+            });
+
             it('should use a custom value parser function when provided', () => {
                 const updatedJson = jsonTestData.trimmedFields.map((doc: any) => {
                     doc.arrayOfStrings = 'Parsed Value';

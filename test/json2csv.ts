@@ -493,6 +493,10 @@ export function runTests() {
                 assert.equal(csv, csvTestData.specifiedKeys);
             });
 
+            it('should convert all keys when keys is null', () => {
+                assert.equal(json2csv([{ a: 1, b: 2 }], { keys: null }), 'a,b\n1,2');
+            });
+
             it('should only contain a header when given an empty array and the keys option is provided', () => {
                 const csv = json2csv(jsonTestData.noData, {
                     keys: ['arrayOfStrings', 'object.subField']
