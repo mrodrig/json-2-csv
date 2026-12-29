@@ -105,6 +105,27 @@ export function runTests() {
                 assert.deepEqual(removeEmptyFields([undefined, null, '', false, 0, 'value']), [false, 0, 'value']);
             });
 
+            it('should read each property once for a copy when unwinding', () => {
+                let reads = 0;
+                const record = {
+                    get a() {
+                        reads++;
+                        return 'A';
+                    },
+                    get b() {
+                        return reads;
+                    },
+                    nested: [{
+                        get c() {
+                            return new Date(++reads);
+                        }
+                    }],
+                    list: []
+                };
+
+                assert.deepEqual(unwind([record], 'list'), [{ a: 'A', b: 1, nested: [{ c: new Date(2) }], list: '' }] as unknown);
+            });
+
             it('should return the requested characters and unwind nested arrays', () => {
                 assert.equal(getNCharacters('abcde', 2, 2), 'cd');
                 assert.deepEqual(unwind(

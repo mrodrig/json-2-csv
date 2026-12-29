@@ -5,6 +5,7 @@ import { defaultJson2CsvOptions, defaultCsv2JsonOptions } from './constants';
 import type { Json2CsvOptions, Csv2JsonOptions, DefaultJson2CsvOptions, FullCsv2JsonOptions } from './types';
 
 const dateStringRegex = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}.\d{3}Z/,
+    boxedPrimitiveRegex = /^\[object (?:Number|Boolean|BigInt)\]$/,
     MAX_ARRAY_LENGTH = 100000,
     regexMetacharacterRegex = /[.*+?^${}()|[\]\\]/g;
 
@@ -158,6 +159,32 @@ export function getStoredArray(item: unknown, fieldPath: string): unknown[] | nu
 const nativeDateToJson = Date.prototype.toJSON;
 
 /**
+ * Checks if a property of the object, that JSON.stringify reads, is a getter
+ */
+function hasGetter(obj: object): boolean {
+    return Object.keys(obj).some((key) => Object.getOwnPropertyDescriptor(obj, key)?.get);
+}
+
+/**
+ * Returns a view of an object that remembers the property that was read last. The replacer of
+ * JSON.stringify gets a value that toJSON was already used on, so it has to look up the original
+ * one, and that must not call a getter a second time.
+ */
+function rememberLastRead(obj: object): object {
+    let lastKey: PropertyKey | undefined, lastValue: unknown;
+
+    return new Proxy(obj, {
+        get(target, key) {
+            if (key !== lastKey) {
+                lastValue = Reflect.get(target, key);
+                lastKey = key;
+            }
+            return lastValue;
+        }
+    });
+}
+
+/**
  * Copies a record so that a path can be set in the copy. This is not a general purpose clone:
  * the copy is made with JSON (eg. toJSON is used, and a Map becomes an empty object), but dates,
  * undefined, BigInt and numbers such as NaN are kept.
@@ -170,6 +197,11 @@ function cloneRecord(record: unknown): unknown {
         const original = this[key],
             isDate = original instanceof Date && original.toJSON === nativeDateToJson;
 
+        if (value instanceof String) {
+            // JSON.stringify would do this after the check for placeholders
+            value = String(value);
+        }
+
         if (isDate || original === undefined || typeof value === 'bigint' ||
             typeof value === 'number' && !Number.isFinite(value) ||
             // A string that looks like a placeholder
@@ -178,7 +210,9 @@ function cloneRecord(record: unknown): unknown {
             kept.set(placeholder, isDate ? original : value);
             return placeholder;
         }
-        return value;
+        // Boxed primitives are left to JSON.stringify, which does not recognize them in a proxy
+        return typeof value === 'object' && value !== null && hasGetter(value) &&
+            !boxedPrimitiveRegex.test(Object.prototype.toString.call(value)) ? rememberLastRead(value) : value;
     });
 
     return restoreKeptValues(JSON.parse(json), kept);

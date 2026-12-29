@@ -1725,6 +1725,13 @@ export function runTests() {
                     'big,text,list\n5,\0' + '0,1');
             });
 
+            it('should keep boxed strings that start with a null character when unwinding arrays', () => {
+                const text = new String('\0' + '0');
+
+                assert.equal(json2csv([{ number: NaN, text, list: [1] }], { unwindArrays: true }),
+                    'number,text,list\nNaN,\0' + '0,1');
+            });
+
             it('should keep the values of the other fields when unwinding nested and multiple arrays', () => {
                 const date = new Date(0),
                     data = [{ date, a: [{ b: [1, 2], big: BigInt(3) }], c: [{ date }, { date: undefined }] }];
