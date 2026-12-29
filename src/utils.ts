@@ -4,7 +4,7 @@ import { evaluatePath, setPath } from 'doc-path';
 import { defaultJson2CsvOptions, defaultCsv2JsonOptions } from './constants';
 import type { Json2CsvOptions, Csv2JsonOptions, DefaultJson2CsvOptions, FullCsv2JsonOptions } from './types';
 
-const dateStringRegex = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}.\d{3}Z/,
+const dateStringRegex = /^("?)(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\1$/,
     MAX_ARRAY_LENGTH = 100000,
     regexMetacharacterRegex = /[.*+?^${}()|[\]\\]/g;
 

@@ -44,6 +44,36 @@ export function runTests() {
                 assert.deepEqual(json, [jsonTestData.date]);
             });
 
+            it('should preserve quoted text containing ISO timestamps', () => {
+                assert.deepStrictEqual(csv2json(csvTestData.quotedTimestampText), jsonTestData.quotedTimestampText);
+            });
+
+            it('should round-trip quoted timestamp text with wrapping and custom delimiters', () => {
+                for (const settings of [{}, { wrapAllFields: true }, { delimiter: { field: ';', eol: '\r\n' } }]) {
+                    const csv = json2csv(jsonTestData.quotedTimestampText, settings);
+                    assert.deepStrictEqual(csv2json(csv, settings), jsonTestData.quotedTimestampText);
+                }
+            });
+
+            it('should retain the existing parsing of complete quoted ISO timestamps', () => {
+                for (const timestamp of [
+                    '2026-12-28T17:00:00.000Z',
+                    '+010000-01-01T00:00:00.000Z',
+                    '-000001-01-01T00:00:00.000Z'
+                ]) {
+                    assert.deepStrictEqual(csv2json(`value\n"""${timestamp}"""`), [{ value: timestamp }]);
+                    assert.deepStrictEqual(csv2json(`value\n${timestamp}`), [{ value: timestamp }]);
+                }
+            });
+
+            it('should let a custom parser handle quoted timestamp text', () => {
+                const text = '"logged at 2026-12-28T17:00:00.000Z"';
+                const csv = json2csv([{ value: text }]);
+                assert.deepStrictEqual(csv2json(csv, { parseValue: JSON.parse }), [
+                    { value: 'logged at 2026-12-28T17:00:00.000Z' }
+                ]);
+            });
+
             it('should convert csv containing null to json', () => {
                 const json = csv2json(csvTestData.null);
                 assert.deepEqual(json, jsonTestData.null);

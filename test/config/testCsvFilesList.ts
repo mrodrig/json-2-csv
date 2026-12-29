@@ -9,6 +9,7 @@ const csvFileConfig = [
     { key: 'arrayMixedObjNonObj', file: '../data/csv/arrayMixedObjNonObj.csv' },
     { key: 'arraySingleArray', file: '../data/csv/arraySingleArray.csv' },
     { key: 'date', file: '../data/csv/date.csv' },
+    { key: 'quotedTimestampText', file: '../data/csv/quotedTimestampText.csv' },
     { key: 'null', file: '../data/csv/null.csv' },
     { key: 'undefined', file: '../data/csv/undefined.csv' },
     { key: 'nested', file: '../data/csv/nested.csv' },

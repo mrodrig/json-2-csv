@@ -10,6 +10,7 @@ export default {
     arrayMixedObjNonObj: require('../data/json/arrayMixedObjNonObj'),
     arraySingleArray: require('../data/json/arraySingleArray'),
     date,
+    quotedTimestampText: require('../data/json/quotedTimestampText.json'),
     null: require('../data/json/null'),
     undefined,
     nested: require('../data/json/nested'),
