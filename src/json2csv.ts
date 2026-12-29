@@ -139,8 +139,8 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                 const escapedDots = hasBackslashEnding ? new Map<number, number>() : undefined;
                 const path = unescapeDots(keyPath, escapedDots);
                 const isTopLevelDottedKey = keyPath.startsWith('.') &&
-                    records.every((record) => !Object.prototype.hasOwnProperty.call(record, '')) &&
-                    records.some((record) => Object.prototype.hasOwnProperty.call(record, keyPath));
+                    records.every((record) => record === null || record === undefined || typeof record !== 'object' || !('' in record)) &&
+                    records.some((record) => record !== null && record !== undefined && typeof record === 'object' && keyPath in record);
                 return !excludedPrefixes.some(({ key, prefix, backslashes }) => {
                     // A run before a dot may be part of the parent name or include extra escaping from array expansion.
                     // An explicit '.x' selector needs record data to distinguish a top-level dotted key from an empty-key descendant.

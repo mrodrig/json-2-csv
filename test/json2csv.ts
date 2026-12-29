@@ -1063,6 +1063,22 @@ export function runTests() {
                 assert.equal(csv, 'keep\n2\n4');
             });
 
+            it('should exclude inherited empty-key descendants from explicit dotted keys', () => {
+                const inheritedEmptyKey = Object.assign(Object.create({ '': { x: 'excluded' } }), { keep: 4 }),
+                    csv = json2csv([{ '.x': 1, keep: 2 }, inheritedEmptyKey], {
+                        keys: ['.x', 'keep'], excludeKeys: [''], excludeKeysMode: 'literal'
+                    });
+
+                assert.equal(csv, 'keep\n2\n4');
+            });
+
+            it('should skip nullish records when checking explicit dotted keys for empty-key exclusions', () => {
+                const rows = [{ '.x': 1, keep: 2 }, null, undefined] as unknown as object[],
+                    csv = json2csv(rows, { keys: ['.x', 'keep'], excludeKeys: [''], excludeKeysMode: 'literal' });
+
+                assert.equal(csv, '.x,keep\n1,2\nnull,null\nnull,null');
+            });
+
             it('should exclude literal keys from the provided keys', () => {
                 const csv = json2csv([{ 'a+': 1, aa: 2, b: 3 }], {
                     keys: ['a+', 'aa'],
