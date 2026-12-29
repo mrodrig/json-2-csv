@@ -285,9 +285,10 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             if (typeof key === 'object' && 'field' in key) {
                 // An omitted title means no custom title was provided. Registering the field as
                 //   its own title would replace its fieldTitleMap entry and short-circuit the dot
-                //   unescaping in generateCsvHeader, so only explicit titles are registered
+                //   unescaping in generateCsvHeader, so only explicit titles are registered. The header
+                //   is looked up by its trimmed key, so the title is registered under that key
                 if (typeof key.title === 'string') {
-                    options.fieldTitleMap[key.field] = key.title;
+                    options.fieldTitleMap[trimHeaderField(key.field)] = key.title;
                 }
                 return key.field;
             }
