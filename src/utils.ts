@@ -154,46 +154,51 @@ export function getStoredArray(item: unknown, fieldPath: string): unknown[] | nu
     return Array.isArray(value) && value === evaluatePath(item, fieldPath) ? value : null;
 }
 
+// Kept to tell a date with the built-in method from one with a custom method, even if the prototype is changed later
+const nativeDateToJson = Date.prototype.toJSON;
+
 /**
  * Copies a record so that a path can be set in the copy. This is not a general purpose clone:
- * the result is the same as that of a copy made with JSON (eg. toJSON is used, and a Map becomes
- * an empty object), except that dates, undefined, BigInt and numbers such as NaN are kept.
+ * the copy is made with JSON (eg. toJSON is used, and a Map becomes an empty object), but dates,
+ * undefined, BigInt and numbers such as NaN are kept.
  */
-function cloneRecord(value: unknown, key = ''): unknown {
-    // A date is only replaced by its JSON representation if that is a custom one
-    if ((typeof value === 'object' || typeof value === 'bigint') && value !== null &&
-        !(value instanceof Date && value.toJSON === Date.prototype.toJSON) &&
-        typeof (value as { toJSON?: unknown }).toJSON === 'function') {
-        value = (value as unknown as { toJSON: (key: string) => unknown }).toJSON(key);
-    }
+function cloneRecord(record: unknown): unknown {
+    const kept = new Map<string, unknown>();
 
-    if (value instanceof Date) {
+    const json = JSON.stringify(record, function (this: Record<string, unknown>, key, value) {
+        // The value is the result of toJSON here, the original one is still in the object
+        const original = this[key],
+            isDate = original instanceof Date && original.toJSON === nativeDateToJson;
+
+        if (isDate || original === undefined || typeof value === 'bigint' ||
+            typeof value === 'number' && !Number.isFinite(value) ||
+            // A string that looks like a placeholder
+            typeof value === 'string' && value.startsWith('\0')) {
+            const placeholder = `\0${kept.size}`;
+            kept.set(placeholder, isDate ? original : value);
+            return placeholder;
+        }
         return value;
-    }
-    if (value instanceof Number || value instanceof Boolean || value instanceof String) {
-        return value.valueOf();
-    }
-    if (Array.isArray(value)) {
-        return value.map((child, index) => {
-            const copy = cloneRecord(child, String(index));
-            return isOmittedByJson(child, copy) ? null : copy;
-        });
-    }
-    if (typeof value === 'object' && value !== null) {
-        return Object.fromEntries(Object.entries(value)
-            .map(([childKey, child]) => [childKey, child, cloneRecord(child, childKey)])
-            .filter(([, child, copy]) => !isOmittedByJson(child, copy))
-            .map(([childKey, , copy]) => [childKey, copy]));
-    }
-    return value;
+    });
+
+    return restoreKeptValues(JSON.parse(json), kept);
 }
 
 /**
- * Checks if JSON has no representation for a copied value: a function, a symbol, or undefined
- * when that was returned by toJSON. A value that is undefined itself is kept.
+ * Replaces the placeholders in a value that was parsed from JSON by the values that were kept.
+ * A reviver can not do this, since it removes the properties that it returns undefined for.
  */
-function isOmittedByJson(value: unknown, copy: unknown) {
-    return typeof copy === 'function' || typeof copy === 'symbol' || copy === undefined && value !== undefined;
+function restoreKeptValues(value: unknown, kept: Map<string, unknown>): unknown {
+    if (typeof value === 'string') {
+        return kept.has(value) ? kept.get(value) : value;
+    }
+    if (typeof value === 'object' && value !== null) {
+        const parsed = value as Record<string, unknown>;
+        Object.keys(parsed).forEach((key) => {
+            parsed[key] = restoreKeptValues(parsed[key], kept);
+        });
+    }
+    return value;
 }
 
 /**

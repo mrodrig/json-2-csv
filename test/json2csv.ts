@@ -1674,6 +1674,57 @@ export function runTests() {
                     'date,subclass,list\nCUSTOM_DATE,SUBCLASS,1\nCUSTOM_DATE,SUBCLASS,2');
             });
 
+            it('should use a replaced toJSON method of all dates when unwinding arrays', () => {
+                const nativeToJson = Date.prototype.toJSON;
+                Date.prototype.toJSON = () => 'CUSTOM_DATE';
+
+                try {
+                    assert.equal(json2csv([{ date: new Date(0), list: [1, 2] }], { unwindArrays: true }),
+                        'date,list\nCUSTOM_DATE,1\nCUSTOM_DATE,2');
+                } finally {
+                    Date.prototype.toJSON = nativeToJson;
+                }
+            });
+
+            it('should use the toJSON method of a function when unwinding arrays', () => {
+                const id = Object.assign(() => 0, { toJSON: (key: string) => key.toUpperCase() });
+
+                assert.equal(json2csv([{ id, list: [1, 2] }], { unwindArrays: true }), 'id,list\nID,1\nID,2');
+            });
+
+            it('should convert boxed primitives with custom methods like JSON when unwinding arrays', () => {
+                const number = Object.assign(new Number(7), { valueOf: () => 8 }),
+                    boolean = Object.assign(new Boolean(false), { valueOf: () => true }),
+                    string = Object.assign(new String('abc'), { toString: () => 'z' });
+
+                assert.equal(json2csv([{ number, boolean, string, list: [1, 2] }], { unwindArrays: true }),
+                    'number,boolean,string,list\n8,false,z,1\n8,false,z,2');
+            });
+
+            it('should unwind arrays that have an own map property', () => {
+                const values = Object.assign([10, 20], { map: 'label' });
+
+                assert.equal(json2csv([{ values }], { unwindArrays: true }), 'values\n10\n20');
+            });
+
+            it('should read a property after the toJSON method of the one before it when unwinding arrays', () => {
+                const state = { x: 1 },
+                    record = {
+                        a: { toJSON: () => state.x = 2 },
+                        get b() {
+                            return state.x;
+                        },
+                        list: []
+                    };
+
+                assert.equal(json2csv([record], { unwindArrays: true }), 'a,b,list\n2,2,');
+            });
+
+            it('should keep strings that start with a null character when unwinding arrays', () => {
+                assert.equal(json2csv([{ big: BigInt(5), text: '\0' + '0', list: [1] }], { unwindArrays: true }),
+                    'big,text,list\n5,\0' + '0,1');
+            });
+
             it('should keep the values of the other fields when unwinding nested and multiple arrays', () => {
                 const date = new Date(0),
                     data = [{ date, a: [{ b: [1, 2], big: BigInt(3) }], c: [{ date }, { date: undefined }] }];
