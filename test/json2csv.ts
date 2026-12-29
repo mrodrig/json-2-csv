@@ -878,6 +878,163 @@ export function runTests() {
                 assert.equal(csv, 'surname\n3');
             });
 
+            it('should treat special characters in an excluded string key as literal characters in literal mode', () => {
+                const row = { 'a+b (c)': 1, 'aab c': 2, '[x]*': 3, x: 4, '^a|b$': 5, b: 6 },
+                    csv = json2csv([row], {
+                        excludeKeys: ['a+b (c)', '[x]*', '^a|b$'],
+                        excludeKeysMode: 'literal'
+                    });
+
+                assert.equal(csv, 'aab c,x,b\n2,4,6');
+            });
+
+            it('should exclude a key path and the paths nested under it in literal mode', () => {
+                const rows = [{ secret: { token: 1, tokens: 2, 'a-b': 3 }, secrets: 4, user: { secret: 5 } }];
+
+                assert.equal(json2csv(rows, { excludeKeys: ['secret'], excludeKeysMode: 'literal' }),
+                    'secrets,user.secret\n4,5');
+                assert.equal(json2csv(rows, { excludeKeys: ['secret.token'], excludeKeysMode: 'literal' }),
+                    'secret.tokens,secret.a-b,secrets,user.secret\n2,3,4,5');
+            });
+
+            it('should treat dots in key names like nested key separators in literal mode', () => {
+                const rows = [{ a: { b: 1, c: 2 }, 'a.b': 3, ab: 4 }];
+
+                ['a.b', 'a\\.b'].forEach((excludedKey) => {
+                    assert.equal(json2csv(rows, { excludeKeys: [excludedKey], excludeKeysMode: 'literal' }), 'a.c,ab\n2,4');
+                    assert.equal(json2csv([{ 'a.b': 3, ab: 4 }], {
+                        keys: ['a.b', 'ab'],
+                        excludeKeys: [excludedKey],
+                        excludeKeysMode: 'literal'
+                    }), 'ab\n4');
+                });
+                assert.equal(json2csv(rows, { excludeKeys: ['a'], excludeKeysMode: 'literal' }), 'ab\n4');
+            });
+
+            it('should not confuse keys that end in a backslash in literal mode', () => {
+                const rows = [{ a: 1, 'a\\': 2, 'a.b': 3, keep: 4 }];
+
+                assert.equal(json2csv(rows, { excludeKeys: ['a\\'], excludeKeysMode: 'literal' }), 'a,keep\n1,4');
+                assert.equal(json2csv(rows, { excludeKeys: ['a'], excludeKeysMode: 'literal' }), 'a\\,keep\n2,4');
+            });
+
+            it('should exclude descendants of a key ending in one backslash in literal mode', () => {
+                assert.equal(json2csv(jsonTestData.excludeKeyTrailingBackslash, {
+                    excludeKeys: ['a\\'], excludeKeysMode: 'literal'
+                }), csvTestData.excludeKeyTrailingBackslash);
+                assert.equal(json2csv([{ 'a\\': { b: 1 }, keep: 2 }], {
+                    excludeKeys: ['a'], excludeKeysMode: 'literal'
+                }), 'keep\n2');
+            });
+
+            it('should use the backslash count at the descendant boundary in literal mode', () => {
+                const rows = [{ 'a\\\\': { b: 1 }, 'a\\\\.b': 2, 'a\\': 3, 'a.b': 4, keep: 5 }];
+
+                assert.equal(json2csv(rows, {
+                    excludeKeys: ['a\\\\'], excludeKeysMode: 'literal'
+                }), 'a\\,a\\.b,keep\n3,4,5');
+                assert.equal(json2csv(rows, {
+                    excludeKeys: ['a\\'], excludeKeysMode: 'literal'
+                }), 'keep\n5');
+                assert.equal(json2csv([{ 'a\\\\': 1, keep: 2 }], {
+                    excludeKeys: ['a\\'], excludeKeysMode: 'literal'
+                }), 'a\\\\,keep\n1,2');
+            });
+
+            it('should exclude descendants of a nested key ending in a backslash in literal mode', () => {
+                const rows = [{ x: { 'a\\': { b: 1 }, a: { b: 2 } }, keep: 3 }];
+
+                assert.equal(json2csv(rows, {
+                    excludeKeys: ['x.a\\'], excludeKeysMode: 'literal'
+                }), 'x.a.b,keep\n2,3');
+            });
+
+            it('should exclude descendants of backslash-ending keys through expanded arrays in literal mode', () => {
+                const rows = [{ items: [{ 'a\\': { b: 1 }, tags: [{ 'a\\\\': { b: 2 } }] }], keep: 3 }];
+
+                assert.equal(json2csv(rows, {
+                    expandArrayObjects: true, excludeKeys: ['items.a\\', 'items.tags.a\\\\'], excludeKeysMode: 'literal'
+                }), 'keep\n3');
+            });
+
+            it('should exclude descendants of backslash-ending keys revealed by unwinding in literal mode', () => {
+                const rows = [{ items: [
+                    { tags: [{ 'd\\\\': { b: 1 }, 'a\\': { b: 2 }, 'a.b': 3, id: 'x' }] },
+                    { tags: [{ 'd\\\\': { b: 4 }, 'a\\': { b: 5 }, 'a.b': 6, id: 'y' }] }
+                ], keep: 5 }];
+
+                for (const expandArrayObjects of [false, true]) {
+                    assert.equal(json2csv(rows, {
+                        expandArrayObjects, unwindArrays: true,
+                        excludeKeys: ['items.tags.a\\', 'items.tags.d\\\\'], excludeKeysMode: 'literal'
+                    }), 'items.tags.id,keep\nx,5\ny,5');
+                }
+            });
+
+            it('should exclude descendants of backslash-ending array keys when using indexes in literal mode', () => {
+                const rows = [{ x: { 'a\\\\': [{ b: 1 }, { b: 2 }], keep: 3 } }];
+
+                for (const expandArrayObjects of [false, true]) {
+                    for (const unwindArrays of [false, true]) {
+                        assert.equal(json2csv(rows, {
+                            expandArrayObjects, unwindArrays, arrayIndexesAsKeys: true,
+                            excludeKeys: ['x.a\\\\'], excludeKeysMode: 'literal'
+                        }), 'x.keep\n3');
+                    }
+                }
+            });
+
+            it('should exclude keys of objects nested in expanded array objects in literal mode', () => {
+                const rows = [{ items: [{ user: { id: 1, name: 'x' }, tags: [{ id: 2 }] }], total: 3 }];
+
+                assert.equal(json2csv(rows, {
+                    expandArrayObjects: true,
+                    excludeKeys: ['items.user', 'items.tags.id'],
+                    excludeKeysMode: 'literal'
+                }), 'total\n3');
+            });
+
+            it('should exclude keys of expanded and unwound arrays in literal mode', () => {
+                const rows = [{ items: [{ id: 1, name: 'x' }, { id: 2, name: 'y' }], itemsCount: 2 }];
+
+                assert.equal(json2csv(rows, { expandArrayObjects: true, excludeKeys: ['items.id'], excludeKeysMode: 'literal' }),
+                    'items.name,itemsCount\n"[""x"",""y""]",2');
+                assert.equal(json2csv(rows, { unwindArrays: true, excludeKeys: ['items.id'], excludeKeysMode: 'literal' }),
+                    'items.name,itemsCount\nx,2\ny,2');
+                assert.equal(json2csv(rows, { unwindArrays: true, excludeKeys: ['items'], excludeKeysMode: 'literal' }),
+                    'itemsCount\n2');
+                assert.equal(json2csv(rows, { arrayIndexesAsKeys: true, excludeKeys: ['items.0'], excludeKeysMode: 'literal' }),
+                    'items.1.id,items.1.name,itemsCount\n2,y,2');
+            });
+
+            it('should exclude literal keys from the provided keys', () => {
+                const csv = json2csv([{ 'a+': 1, aa: 2, b: 3 }], {
+                    keys: ['a+', 'aa'],
+                    excludeKeys: ['a+'],
+                    excludeKeysMode: 'literal'
+                });
+
+                assert.equal(csv, 'aa\n2');
+            });
+
+            it('should not evaluate an excluded string key as a RegExp in literal mode', () => {
+                // As a RegExp, '(' would throw an error for being unterminated
+                const csv = json2csv([{ '(': 1, name: 'foo' }], { excludeKeys: ['('], excludeKeysMode: 'literal' });
+
+                assert.equal(csv, 'name\nfoo');
+            });
+
+            it('should throw an error when a RegExp is provided in literal mode', () => {
+                assert.throws(() => json2csv([{ id: 1, name: 'foo' }], { excludeKeys: [/^id/], excludeKeysMode: 'literal' }),
+                    { message: constants.errors.json2csv.excludeKeysNotLiteral });
+            });
+
+            it('should use an excluded string key as a RegExp in regex mode', () => {
+                const csv = json2csv([{ aab: 1, name: 'foo' }], { excludeKeys: ['a+b'], excludeKeysMode: 'regex' });
+
+                assert.equal(csv, 'name\nfoo');
+            });
+
             it('should still exclude keys by partial name with a RegExp', () => {
                 const csv = json2csv([{ id: 1, identifier: 'abc', name: 'foo' }], {
                     excludeKeys: [/^id/]

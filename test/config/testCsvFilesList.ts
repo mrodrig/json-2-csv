@@ -2,6 +2,7 @@ import { readFileSync } from 'fs';
 import path from 'path';
 
 const csvFileConfig = [
+    { key: 'excludeKeyTrailingBackslash', file: '../data/csv/excludeKeyTrailingBackslash.csv' },
     { key: 'noData', file: '../data/csv/noData.csv' },
     { key: 'singleDocument', file: '../data/csv/singleDocument.csv' },
     { key: 'array', file: '../data/csv/array.csv' },
