@@ -14,7 +14,8 @@ export const errors = {
 
     csv2json: {
         cannotCallOn: 'Cannot call csv2json on',
-        dataCheckFailure: 'CSV is not a string.'
+        dataCheckFailure: 'CSV is not a string.',
+        invalidCount: 'option must be a non-negative integer.'
     }
 };
 
