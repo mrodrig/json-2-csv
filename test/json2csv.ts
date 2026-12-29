@@ -1038,6 +1038,19 @@ export function runTests() {
                     'items.1.id,items.1.name,itemsCount\n2,y,2');
             });
 
+            it('should only exclude the empty key, not keys that start with a dot, for an empty key in literal mode', () => {
+                assert.equal(json2csv([{ '.x': 2, keep: 3 }], { excludeKeys: [''], excludeKeysMode: 'literal' }),
+                    '\\.x,keep\n2,3');
+                assert.equal(json2csv([{ '': 1, '.x': 2, keep: 3 }], { excludeKeys: [''], excludeKeysMode: 'literal' }),
+                    '\\.x,keep\n2,3');
+            });
+
+            it('should still exclude provided paths nested under an empty key in literal mode', () => {
+                const csv = json2csv([{ '': { x: 1 }, keep: 2 }], { keys: ['.x', 'keep'], excludeKeys: [''], excludeKeysMode: 'literal' });
+
+                assert.equal(csv, 'keep\n2');
+            });
+
             it('should exclude literal keys from the provided keys', () => {
                 const csv = json2csv([{ 'a+': 1, aa: 2, b: 3 }], {
                     keys: ['a+', 'aa'],
