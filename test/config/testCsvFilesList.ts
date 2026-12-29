@@ -40,6 +40,8 @@ const csvFileConfig = [
     { key: 'csvEmptyLastValue', file: '../data/csv/csvEmptyLastValue.csv' },
     { key: 'unwind', file: '../data/csv/unwind.csv' },
     { key: 'unwindEmptyArray', file: '../data/csv/unwindEmptyArray.csv' },
+    { key: 'unwindIndexedObject', file: '../data/csv/unwindIndexedObject.csv' },
+    { key: 'unwindNestedEmptyArray', file: '../data/csv/unwindNestedEmptyArray.csv' },
     { key: 'unwindWithSpecifiedKeys', file: '../data/csv/unwindWithSpecifiedKeys.csv' },
     { key: 'withSpecifiedKeys', file: '../data/csv/withSpecifiedKeys.csv' },
     { key: 'localeFormat', file: '../data/csv/localeFormat.csv' },

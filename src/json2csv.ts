@@ -347,6 +347,49 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         return false;
     }
 
+    // A real empty string and the placeholder for [] look identical after
+    // unwinding. Check the original path, including arrays along the way.
+    function containsEmptyString(value: unknown): boolean {
+        return value === '' || (Array.isArray(value) && value.some(containsEmptyString));
+    }
+
+    // A path can resolve to one object or collect objects through an array.
+    // Compare each field with the value the CSV reader sees in the same row.
+    function coveredByChildren(record: object, field: string, value: unknown, headers: Set<string>, omitted: Set<string>): boolean {
+        const collected = Array.isArray(value);
+        const items = collected ? value : [value];
+        const columns = new Map<string, unknown[]>();
+        return items.every((item, index) => {
+            if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+                return false;
+            }
+            const keys = getFieldNameList([item])[0];
+            return keys.length > 0 && keys.every(key => {
+                const child = field + '.' + key;
+                const expected = evaluatePath(item, key);
+                // Only an empty-array placeholder can disappear with its column.
+                if (omitted.has(child)) {
+                    return !collected && expected === '';
+                }
+                if (!headers.has(child)) {
+                    return false;
+                }
+                if (!columns.has(child)) {
+                    const resolved = evaluatePath(record, child);
+                    const column = collected ? resolved : [resolved];
+                    if (!Array.isArray(column) || column.length !== items.length) {
+                        return false;
+                    }
+                    columns.set(child, column);
+                }
+                const cell = columns.get(child)?.[index];
+                // Empty entries are filtered out of collected arrays, but a
+                // direct column still carries an explicit null or empty string.
+                return (!collected || !utils.isEmptyField(cell)) && Object.is(cell, expected);
+            });
+        });
+    }
+
     /**
      * Unwinds objects in arrays within record objects if the user specifies the
      * expandArrayObjects option. If not specified, this passes the params
@@ -355,30 +398,61 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
      * The `finalPass` parameter is used to trigger one last pass to ensure no more
      * arrays need to be expanded
      */
-    function unwindRecordsIfNecessary(params: Json2CsvParams, finalPass = false): Json2CsvParams {
+    function unwindRecordsIfNecessary(
+        params: Json2CsvParams,
+        finalPass = false,
+        source = { records: params.records, emptyArrays: new Set<string>() }
+    ): Json2CsvParams {
         if (options.unwindArrays) {
             // Unwind each document at each header field
             params.headerFields.forEach((headerField) => {
-                params.records = utils.unwind(params.records, headerField);
+                params.records = utils.unwind(params.records, headerField, options.expandArrayObjects && !selectors ? source.emptyArrays : undefined);
             });
 
             params.headerFields = retrieveHeaderFields(params.records);
 
             // Continue unwinding if any nested arrays remain
             if (stillNeedsUnwind(params)) {
-                return unwindRecordsIfNecessary(params, finalPass);
+                return unwindRecordsIfNecessary(params, finalPass, source);
             }
 
             // Run a final time in case the earlier unwinding exposed additional
             // arrays to unwind...
             if (!finalPass) {
-                return unwindRecordsIfNecessary(params, true);
+                return unwindRecordsIfNecessary(params, true, source);
             }
 
             // If keys were provided, set the headerFields back to the provided keys after unwinding:
             if (options.keys) {
                 const userSelectedFields = convertKeysToHeaderFields();
                 params.headerFields = sortHeaderFields(filterExcludedKeys(userSelectedFields));
+            } else if (source.emptyArrays.size) {
+                // Process deeper paths first so a removed column cannot cover its parent.
+                const headers = new Set(params.headerFields);
+                const omitted = new Set<string>();
+                const candidates = [...source.emptyArrays].sort((a, b) => b.length - a.length);
+                for (const field of candidates) {
+                    if (!headers.has(field) || !params.headerFields.some(key => headers.has(key) && key.startsWith(field + '.'))) {
+                        continue;
+                    }
+                    if (source.records.some(record => containsEmptyString(evaluatePath(record, field)))) {
+                        continue;
+                    }
+                    const parent = field.split(/(?<!\\)\./).slice(0, -1).join('.');
+                    const redundant = params.records.every(record => {
+                        const value = evaluatePath(record, field);
+                        // doc-path also returns null when an ancestor is missing.
+                        if (value === null && parent && !evaluatePath(record, parent)) {
+                            return true;
+                        }
+                        return value === undefined || value === '' || coveredByChildren(record, field, value, headers, omitted);
+                    });
+                    if (redundant) {
+                        omitted.add(field);
+                        headers.delete(field);
+                    }
+                }
+                params.headerFields = params.headerFields.filter(field => headers.has(field));
             }
 
             return params;
