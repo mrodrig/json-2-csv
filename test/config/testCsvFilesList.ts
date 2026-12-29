@@ -2,6 +2,7 @@ import { readFileSync } from 'fs';
 import path from 'path';
 
 const csvFileConfig = [
+    { key: 'excludeKeyTrailingBackslash', file: '../data/csv/excludeKeyTrailingBackslash.csv' },
     { key: 'noData', file: '../data/csv/noData.csv' },
     { key: 'singleDocument', file: '../data/csv/singleDocument.csv' },
     { key: 'array', file: '../data/csv/array.csv' },
@@ -9,6 +10,7 @@ const csvFileConfig = [
     { key: 'arrayMixedObjNonObj', file: '../data/csv/arrayMixedObjNonObj.csv' },
     { key: 'arraySingleArray', file: '../data/csv/arraySingleArray.csv' },
     { key: 'date', file: '../data/csv/date.csv' },
+    { key: 'quotedTimestampText', file: '../data/csv/quotedTimestampText.csv' },
     { key: 'null', file: '../data/csv/null.csv' },
     { key: 'undefined', file: '../data/csv/undefined.csv' },
     { key: 'nested', file: '../data/csv/nested.csv' },

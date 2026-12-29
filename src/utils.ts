@@ -4,8 +4,7 @@ import { evaluatePath, setPath } from 'doc-path';
 import { defaultJson2CsvOptions, defaultCsv2JsonOptions } from './constants';
 import type { Json2CsvOptions, Csv2JsonOptions, DefaultJson2CsvOptions, FullCsv2JsonOptions } from './types';
 
-const dateStringRegex = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}.\d{3}Z/,
-    boxedPrimitiveRegex = /^\[object (?:Number|Boolean|BigInt)\]$/,
+const dateStringRegex = /^("?)(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\1$/,
     MAX_ARRAY_LENGTH = 100000,
     regexMetacharacterRegex = /[.*+?^${}()|[\]\\]/g;
 
@@ -122,6 +121,15 @@ export function removeEmptyFields(fields: unknown[]) {
 }
 
 /**
+ * Helper function that trims each component of a key path. An escaped dot is part of
+ *   the key it appears in, so the whitespace around it is kept. A dot is only escaped
+ *   after an odd number of backslashes, since a backslash can be escaped as well.
+ */
+export function trimKeyPath(keyPath: string) {
+    return keyPath.replace(/(?:[^\\.]|\\[\s\S]?)+/g, (component) => component.trim());
+}
+
+/**
  * Helper function that retrieves the next n characters from the start index in
  *   the string including the character at the start index. This is used to
  *   check if are currently at an EOL value, since it could be multiple
@@ -158,81 +166,80 @@ export function getStoredArray(item: unknown, fieldPath: string): unknown[] | nu
 // Kept to tell a date with the built-in method from one with a custom method, even if the prototype is changed later
 const nativeDateToJson = Date.prototype.toJSON;
 
-/**
- * Checks if a property of the object, that JSON.stringify reads, is a getter
- */
-function hasGetter(obj: object): boolean {
-    return Object.keys(obj).some((key) => Object.getOwnPropertyDescriptor(obj, key)?.get);
-}
+const noJsonValue = Symbol('noJsonValue');
 
 /**
- * Returns a view of an object that remembers the property that was read last. The replacer of
- * JSON.stringify gets a value that toJSON was already used on, so it has to look up the original
- * one, and that must not call a getter a second time.
+ * Checks if an object is a boxed primitive (eg. new String('a')) of the type that the valueOf method belongs to
  */
-function rememberLastRead(obj: object): object {
-    let lastKey: PropertyKey | undefined, lastValue: unknown;
-
-    return new Proxy(obj, {
-        get(target, key) {
-            if (key !== lastKey) {
-                lastValue = Reflect.get(target, key);
-                lastKey = key;
-            }
-            return lastValue;
-        }
-    });
-}
-
-/**
- * Copies a record so that a path can be set in the copy. This is not a general purpose clone:
- * the copy is made with JSON (eg. toJSON is used, and a Map becomes an empty object), but dates,
- * undefined, BigInt and numbers such as NaN are kept.
- */
-function cloneRecord(record: unknown): unknown {
-    const kept = new Map<string, unknown>();
-
-    const json = JSON.stringify(record, function (this: Record<string, unknown>, key, value) {
-        // The value is the result of toJSON here, the original one is still in the object
-        const original = this[key],
-            isDate = original instanceof Date && original.toJSON === nativeDateToJson;
-
-        if (value instanceof String) {
-            // JSON.stringify would do this after the check for placeholders
-            value = String(value);
-        }
-
-        if (isDate || original === undefined || typeof value === 'bigint' ||
-            typeof value === 'number' && !Number.isFinite(value) ||
-            // A string that looks like a placeholder
-            typeof value === 'string' && value.startsWith('\0')) {
-            const placeholder = `\0${kept.size}`;
-            kept.set(placeholder, isDate ? original : value);
-            return placeholder;
-        }
-        // Boxed primitives are left to JSON.stringify, which does not recognize them in a proxy
-        return typeof value === 'object' && value !== null && hasGetter(value) &&
-            !boxedPrimitiveRegex.test(Object.prototype.toString.call(value)) ? rememberLastRead(value) : value;
-    });
-
-    return restoreKeptValues(JSON.parse(json), kept);
-}
-
-/**
- * Replaces the placeholders in a value that was parsed from JSON by the values that were kept.
- * A reviver can not do this, since it removes the properties that it returns undefined for.
- */
-function restoreKeptValues(value: unknown, kept: Map<string, unknown>): unknown {
-    if (typeof value === 'string') {
-        return kept.has(value) ? kept.get(value) : value;
+function isBoxed(valueOf: () => unknown, value: object): boolean {
+    try {
+        valueOf.call(value);
+        return true;
+    } catch {
+        return false;
     }
-    if (typeof value === 'object' && value !== null) {
-        const parsed = value as Record<string, unknown>;
-        Object.keys(parsed).forEach((key) => {
-            parsed[key] = restoreKeptValues(parsed[key], kept);
+}
+
+/**
+ * Converts a boxed primitive in the way JSON.stringify does, and returns other objects as they are
+ */
+function unboxPrimitive(value: object): unknown {
+    if (Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype) return value;
+    if (isBoxed(String.prototype.valueOf, value)) return String(value);
+    if (isBoxed(Number.prototype.valueOf, value)) return Number(value);
+    if (isBoxed(Boolean.prototype.valueOf, value)) return Boolean.prototype.valueOf.call(value);
+    if (isBoxed(BigInt.prototype.valueOf, value)) return BigInt.prototype.valueOf.call(value);
+    return value;
+}
+
+/**
+ * Copies the value of a property in the way JSON.stringify and JSON.parse do (eg. toJSON is used, and
+ * a Map becomes an empty object), but keeps dates, undefined, BigInt and numbers such as NaN.
+ * Returns noJsonValue for a value that JSON leaves out.
+ */
+function cloneProperty(holder: object, key: string, parents: object[]): unknown {
+    let value: unknown = Reflect.get(holder, key);
+
+    if (value === undefined || value instanceof Date && value.toJSON === nativeDateToJson) {
+        return value;
+    }
+    if (typeof value === 'object' && value !== null || typeof value === 'function' || typeof value === 'bigint') {
+        const { toJSON } = value as { toJSON?: unknown };
+        if (typeof toJSON === 'function') value = toJSON.call(value, key);
+    }
+    if (typeof value === 'object' && value !== null) value = unboxPrimitive(value);
+    if (value === undefined || typeof value === 'function' || typeof value === 'symbol') return noJsonValue;
+    if (typeof value !== 'object' || value === null) return value;
+    if (parents.includes(value)) throw new TypeError('Converting circular structure to JSON');
+
+    const source = value,
+        path = [...parents, source];
+
+    if (Array.isArray(source)) {
+        return Array.from({ length: source.length }, (_, index) => {
+            const item = cloneProperty(source, String(index), path);
+            return item === noJsonValue ? null : item;
         });
     }
-    return value;
+
+    const copy = {};
+    Object.keys(source).forEach((name) => {
+        const item = cloneProperty(source, name, path);
+        if (item !== noJsonValue) {
+            // Not an assignment, since that would set the prototype for the name __proto__
+            Object.defineProperty(copy, name, { value: item, configurable: true, enumerable: true, writable: true });
+        }
+    });
+    return copy;
+}
+
+/**
+ * Copies a record so that a path can be set in the copy
+ */
+function cloneRecord(record: unknown): unknown {
+    const copy = cloneProperty({ '': record }, '', []);
+    if (copy === noJsonValue) throw new TypeError('A record without a JSON representation can not be unwound');
+    return copy;
 }
 
 /**

@@ -44,6 +44,36 @@ export function runTests() {
                 assert.deepEqual(json, [jsonTestData.date]);
             });
 
+            it('should preserve quoted text containing ISO timestamps', () => {
+                assert.deepStrictEqual(csv2json(csvTestData.quotedTimestampText), jsonTestData.quotedTimestampText);
+            });
+
+            it('should round-trip quoted timestamp text with wrapping and custom delimiters', () => {
+                for (const settings of [{}, { wrapAllFields: true }, { delimiter: { field: ';', eol: '\r\n' } }]) {
+                    const csv = json2csv(jsonTestData.quotedTimestampText, settings);
+                    assert.deepStrictEqual(csv2json(csv, settings), jsonTestData.quotedTimestampText);
+                }
+            });
+
+            it('should retain the existing parsing of complete quoted ISO timestamps', () => {
+                for (const timestamp of [
+                    '2026-12-28T17:00:00.000Z',
+                    '+010000-01-01T00:00:00.000Z',
+                    '-000001-01-01T00:00:00.000Z'
+                ]) {
+                    assert.deepStrictEqual(csv2json(`value\n"""${timestamp}"""`), [{ value: timestamp }]);
+                    assert.deepStrictEqual(csv2json(`value\n${timestamp}`), [{ value: timestamp }]);
+                }
+            });
+
+            it('should let a custom parser handle quoted timestamp text', () => {
+                const text = '"logged at 2026-12-28T17:00:00.000Z"';
+                const csv = json2csv([{ value: text }]);
+                assert.deepStrictEqual(csv2json(csv, { parseValue: JSON.parse }), [
+                    { value: 'logged at 2026-12-28T17:00:00.000Z' }
+                ]);
+            });
+
             it('should convert csv containing null to json', () => {
                 const json = csv2json(csvTestData.null);
                 assert.deepEqual(json, jsonTestData.null);
@@ -352,6 +382,42 @@ export function runTests() {
         });
 
         describe('Custom Options', () => {
+            describe('skip and limit', () => {
+                const csv = 'a,b\n1,2\n3,4\n5,6';
+
+                it('should convert only the requested page of records', () => {
+                    assert.deepEqual(csv2json(csv, { skip: 1, limit: 1 }), [{ a: 3, b: 4 }]);
+                });
+
+                it('should convert the remaining records when only skip is set', () => {
+                    assert.deepEqual(csv2json(csv, { skip: 2 }), [{ a: 5, b: 6 }]);
+                });
+
+                it('should return nothing for a limit of 0 or a skip past the end', () => {
+                    assert.deepEqual(csv2json(csv, { limit: 0 }), []);
+                    assert.deepEqual(csv2json(csv, { skip: 10 }), []);
+                });
+
+                it('should not re-read the header when a page is empty', () => {
+                    const unclosed = '"\nh",b\n"x\n,';
+
+                    assert.deepEqual(csv2json(unclosed, { expandNestedPaths: false, skip: 1 }), []);
+                });
+
+                it('should not count a provided headerFields option as a skipped line', () => {
+                    assert.deepEqual(csv2json('1,2\n3,4', { headerFields: ['a', 'b'], limit: 1 }), [{ a: 1, b: 2 }]);
+                });
+
+                ['skip', 'limit'].forEach((option) => {
+                    [-1, 1.5, NaN, Infinity, '1', null].forEach((value) => {
+                        it(`should reject a ${option} of ${typeof value === 'string' ? `'${value}'` : value}`, () => {
+                            assert.throws(() => csv2json(csv, { [option]: value as any }),
+                                { message: `The ${option} option must be a non-negative integer.` });
+                        });
+                    });
+                });
+            });
+
             beforeEach(() => {
                 options = utils.deepCopy(defaultOptions);
                 jsonTestData = utils.deepCopy(testJsonFiles);
@@ -1059,6 +1125,39 @@ export function runTests() {
                     trimHeaderFields: true
                 });
                 assert.deepEqual(json, jsonTestData.trimmedHeader);
+            });
+
+            it('should keep the whitespace around an escaped dot when trimming header fields', () => {
+                const json = csv2json(' No\\. of items , address . St\\. Name \n3,Main', {
+                    trimHeaderFields: true
+                });
+                assert.deepEqual(json, [{ 'No. of items': 3, address: { 'St. Name': 'Main' } }]);
+            });
+
+            it('should only treat a dot after an odd number of backslashes as escaped when trimming header fields', () => {
+                const convert = (header: string, trimHeaderFields: boolean) => csv2json(`${header}\n1`, { trimHeaderFields });
+
+                for (const backslashes of ['\\', '\\\\\\']) {
+                    assert.deepEqual(convert(` a ${backslashes}. b `, true), convert(`a ${backslashes}. b`, false));
+                }
+                for (const backslashes of ['', '\\\\', '\\\\\\\\']) {
+                    assert.deepEqual(convert(` a${backslashes}. b `, true), convert(`a${backslashes}.b`, false));
+                }
+            });
+
+            it('should trim the whitespace next to a backslash when trimming header fields', () => {
+                const convert = (header: string, trimHeaderFields: boolean) => csv2json(`${header}\n1`, { trimHeaderFields });
+
+                for (const [header, trimmed] of [
+                    ['a\\ ', 'a\\'],
+                    ['a\\ \t ', 'a\\'],
+                    [' \\a ', '\\a'],
+                    [' \\ ', '\\'],
+                    ['a . b\\ ', 'a.b\\'],
+                    ['a\\\\ . \\b', 'a\\\\.\\b']
+                ]) {
+                    assert.deepEqual(convert(header, true), convert(trimmed, false));
+                }
             });
 
             it('should trim field values and still convert to json', () => {

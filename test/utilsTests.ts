@@ -96,6 +96,38 @@ export function runTests() {
                 assert.equal(isEmptyField(false), false);
             });
 
+            it('should recognize complete ISO date representations with optional JSON quotes', () => {
+                for (const timestamp of [
+                    '2026-12-28T17:00:00.000Z',
+                    '+010000-01-01T00:00:00.000Z',
+                    '-000001-01-01T00:00:00.000Z'
+                ]) {
+                    assert.strictEqual(isDateRepresentation(timestamp), true);
+                    assert.strictEqual(isDateRepresentation(`"${timestamp}"`), true);
+                }
+            });
+
+            it('should not recognize arbitrary text containing an ISO timestamp as a date', () => {
+                for (const value of [
+                    'logged at 2026-12-28T17:00:00.000Z',
+                    '2026-12-28T17:00:00.000Z complete',
+                    '"start 2026-12-28T17:00:00.000Z end"',
+                    '2026-12-28T17:00:00x000Z',
+                    '"2026-12-28T17:00:00.000Z',
+                    '2026-12-28T17:00:00.000Z"'
+                ]) {
+                    assert.strictEqual(isDateRepresentation(value), false, value);
+                }
+            });
+
+            it('should not recognize timestamps followed by line terminators as complete dates', () => {
+                const timestamp = '2026-12-28T17:00:00.000Z';
+                for (const ending of ['\n', '\r', '\r\n', '\u2028', '\u2029']) {
+                    assert.strictEqual(isDateRepresentation(timestamp + ending), false);
+                    assert.strictEqual(isDateRepresentation(`"${timestamp}"${ending}`), false);
+                }
+            });
+
             it('should deep copy values and remove empty fields', () => {
                 const source = { nested: { value: 1 } };
                 const copy = deepCopy(source);
@@ -124,6 +156,57 @@ export function runTests() {
                 };
 
                 assert.deepEqual(unwind([record], 'list'), [{ a: 'A', b: 1, nested: [{ c: new Date(2) }], list: '' }] as unknown);
+            });
+
+            it('should read array items with a hidden getter once for a copy when unwinding', () => {
+                let reads = 0;
+                const values = [0];
+                Object.defineProperty(values, 0, { enumerable: false, get: () => ++reads });
+
+                assert.deepEqual(unwind([{ values, list: [] }], 'list'), [{ values: [1], list: '' }] as unknown);
+            });
+
+            it('should copy a property that is frozen by its toJSON method when unwinding', () => {
+                const record: Record<string, unknown> = {
+                    get a() {
+                        return {
+                            toJSON: () => {
+                                Object.defineProperty(record, 'a', { value: 'frozen', configurable: false, writable: false });
+                                return 'A';
+                            }
+                        };
+                    },
+                    list: []
+                };
+
+                assert.deepEqual(unwind([record], 'list'), [{ a: 'A', list: '' }]);
+            });
+
+            it('should not take other objects for boxed primitives when unwinding', () => {
+                const text = Object.create(String.prototype),
+                    proxy = new Proxy(new String('ab'), {}),
+                    tag = {
+                        get a() {
+                            return 1;
+                        },
+                        get [Symbol.toStringTag]() {
+                            throw new Error('tag');
+                        }
+                    };
+
+                assert.deepEqual(unwind([{ text, proxy, tag, list: [] }], 'list') as unknown,
+                    [{ text: {}, proxy: { 0: 'a', 1: 'b' }, tag: { a: 1 }, list: '' }]);
+            });
+
+            it('should copy a property named __proto__ and reject records that JSON rejects when unwinding', () => {
+                const record = JSON.parse('{"__proto__":{"a":1},"list":[]}');
+                const [copy] = unwind([record], 'list');
+                assert.deepEqual(Object.keys(copy), ['__proto__', 'list']);
+                assert.equal(Object.getPrototypeOf(copy), Object.prototype);
+
+                record.self = record;
+                assert.throws(() => unwind([record], 'list'), TypeError);
+                assert.throws(() => unwind([{ toJSON: () => undefined }], 'list'), TypeError);
             });
 
             it('should return the requested characters and unwind nested arrays', () => {
