@@ -261,3 +261,15 @@ export function isInvalid(parsedJson: unknown) {
     return parsedJson === Infinity ||
         parsedJson === -Infinity;
 }
+
+/**
+ * Used to help avoid changing the digits of an integer that a number cannot represent,
+ * such as '9007199254740993' which JSON.parse converts to 9007199254740992
+ */
+export function isInexactInteger(fieldValue: string, parsedJson: unknown) {
+    const integer = fieldValue.trim();
+    return typeof parsedJson === 'number' &&
+        !Number.isSafeInteger(parsedJson) &&
+        /^-?\d+$/.test(integer) &&
+        String(parsedJson) !== integer;
+}
