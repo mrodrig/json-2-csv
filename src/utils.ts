@@ -261,3 +261,12 @@ export function isInvalid(parsedJson: unknown) {
     return parsedJson === Infinity ||
         parsedJson === -Infinity;
 }
+
+/**
+ * Checks if the field delimiter splits fields. One with more than one character that contains the wrap or
+ * the end of line delimiter does not, since it cannot be told apart from a wrapped value (eg. an escaped
+ * wrap) or the end of a row. An empty one does not either.
+ */
+export function canSplitFields({ field, wrap, eol }: { field: string; wrap: string; eol: string }): boolean {
+    return field.length === 1 || field.length > 1 && !field.includes(wrap) && !field.includes(eol);
+}
