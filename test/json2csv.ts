@@ -1038,6 +1038,17 @@ export function runTests() {
                     'items.1.id,items.1.name,itemsCount\n2,y,2');
             });
 
+            it('should skip the prefix match for an empty excluded key in literal mode', () => {
+                assert.equal(json2csv([{ '.x': 2, keep: 3 }], {
+                    excludeKeys: [''],
+                    excludeKeysMode: 'literal'
+                }), '\\.x,keep\n2,3');
+                assert.equal(json2csv([{ '': 1, '.x': 2, keep: 3 }], {
+                    excludeKeys: [''],
+                    excludeKeysMode: 'literal'
+                }), '\\.x,keep\n2,3');
+            });
+
             it('should exclude literal keys from the provided keys', () => {
                 const csv = json2csv([{ 'a+': 1, aa: 2, b: 3 }], {
                     keys: ['a+', 'aa'],
