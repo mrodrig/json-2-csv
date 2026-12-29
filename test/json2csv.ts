@@ -289,6 +289,13 @@ export function runTests() {
                 assert.deepEqual(csv2json(csv, { delimiter }), records);
             });
 
+            it('should wrap a header field and a field value that end with part of the field delimiter', () => {
+                const csv = json2csv([{ 'a|': 'x|', b: 'y' }], {
+                    delimiter: { field: '||' }
+                });
+                assert.equal(csv, '"a|"||b\n"x|"||y');
+            });
+
             it('should wrap a field value that ends with part of an end of line delimiter that overlaps itself', () => {
                 const records = [{ k: 'm', v: 'xa' }, { k: 'n', v: 'z' }],
                     delimiter = { eol: 'aa' };

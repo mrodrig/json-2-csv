@@ -607,6 +607,33 @@ export function runTests() {
                 assert.deepEqual(jsonWithTrailingEmptyField, [{ a: 1, b: '' }]);
             });
 
+            ['||', '::', ', ', '<->'].forEach((field) => {
+                it(`should split fields on a delimiter with more than one character (${field})`, () => {
+                    const csv = [
+                        ['a', 'b', 'c'],
+                        ['1', '"x""y"', 'z'],
+                        ['', `"p${field}q"`, ''],
+                        ['"line\nbreak"', '', '"end"'],
+                    ].map((row) => row.join(field)).join('\n');
+
+                    assert.deepEqual(csv2json(csv, { delimiter: { field } }), [
+                        { a: 1, b: 'x"y', c: 'z' },
+                        { a: '', b: `p${field}q`, c: '' },
+                        { a: 'line\nbreak', b: '', c: 'end' }
+                    ]);
+                });
+            });
+
+            it('should round-trip values that hold part of a multi-character field delimiter', () => {
+                const testDelimiter = { delimiter: { field: '||' } },
+                    documents = [
+                        { 'a|': 'x|', b: '|', c: '|y' },
+                        { 'a|': '|||', b: '', c: '"|"' },
+                        { 'a|': '|"', b: 'z', c: '|' }
+                    ];
+                assert.deepEqual(csv2json(json2csv(documents, testDelimiter), testDelimiter), documents);
+            });
+
             it('should not treat a wrap delimiter inside a consumed EOL as the next field state', () => {
                 const json = csv2json('a,b;"1,2;"', {
                     delimiter: { eol: ';"' }

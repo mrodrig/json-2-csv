@@ -206,7 +206,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                 preserveWhitespace = options.prependHeader &&
                     !options.wrapAllFields &&
                     !hasCustomTitle &&
-                    (field.includes(options.delimiter.field) ||
+                    (includesFieldDelimiter(field) ||
                         field.includes(options.delimiter.wrap) ||
                         field.match(crlfSearchRegex) !== null ||
                         options.wrapBooleans && (field === 'true' || field === 'false'));
@@ -262,7 +262,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             }
 
             if (options.wrapAllFields ||
-                headerKey.includes(options.delimiter.field) ||
+                includesFieldDelimiter(headerKey) ||
                 headerKey.includes(options.delimiter.wrap) ||
                 includesEol(headerKey) ||
                 headerKey.match(crlfSearchRegex) !== null ||
@@ -522,6 +522,15 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
     }
 
     /**
+     * Checks if a value would be split by the field delimiter. The delimiter is appended
+     * since a value may end with part of it, eg. "a|" followed by "||"
+     */
+    function includesFieldDelimiter(fieldValue: string) {
+        const fieldDelimiter = options.delimiter.field;
+        return (fieldValue + fieldDelimiter).indexOf(fieldDelimiter) < fieldValue.length;
+    }
+
+    /**
      * Escapes quotation marks in the field value, if necessary, and appropriately
      * wraps the record field value if it contains a comma (field delimiter),
      * quotation mark (wrap delimiter), or a line break (CRLF), or if the
@@ -552,7 +561,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         // when wrapAllFields is specified, every field is wrapped, even the ones which do not strictly
         //   require it per RFC 4180 (see https://github.com/mrodrig/json-2-csv/issues/281)
         if (options.wrapAllFields ||
-            fieldValue.includes(options.delimiter.field) ||
+            includesFieldDelimiter(fieldValue) ||
             fieldValue.includes(options.delimiter.wrap) ||
             checkEol && includesEol(fieldValue) ||
             fieldValue.match(crlfSearchRegex) ||
