@@ -140,7 +140,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                 const path = unescapeDots(keyPath, escapedDots);
                 return !excludedPrefixes.some(({ key, prefix, backslashes }) => {
                     // A run before a dot may be part of the parent name or include extra escaping from array expansion.
-                    return path === key || (path.startsWith(prefix) &&
+                    return path === key || (key !== '' && path.startsWith(prefix) &&
                         (escapedDots?.get(prefix.length - 1) ?? 0) >= backslashes);
                 });
             });
