@@ -176,9 +176,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
 
     function trimHeaderField(field: string) {
         if (options.trimHeaderFields) {
-            return field.split('.')
-                .map((component) => component.trim())
-                .join('.');
+            return utils.trimKeyPath(field);
         }
         return field;
     }
@@ -192,9 +190,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             leadingWhitespace = field.match(/^\s*/)?.[0] ?? '',
             trailingWhitespace = field.slice(trimmedField.length);
 
-        return leadingWhitespace + field.split('.')
-            .map((component) => component.trim())
-            .join('.') + trailingWhitespace;
+        return leadingWhitespace + utils.trimKeyPath(field) + trailingWhitespace;
     }
 
     /**

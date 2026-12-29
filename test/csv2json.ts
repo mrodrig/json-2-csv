@@ -1127,6 +1127,39 @@ export function runTests() {
                 assert.deepEqual(json, jsonTestData.trimmedHeader);
             });
 
+            it('should keep the whitespace around an escaped dot when trimming header fields', () => {
+                const json = csv2json(' No\\. of items , address . St\\. Name \n3,Main', {
+                    trimHeaderFields: true
+                });
+                assert.deepEqual(json, [{ 'No. of items': 3, address: { 'St. Name': 'Main' } }]);
+            });
+
+            it('should only treat a dot after an odd number of backslashes as escaped when trimming header fields', () => {
+                const convert = (header: string, trimHeaderFields: boolean) => csv2json(`${header}\n1`, { trimHeaderFields });
+
+                for (const backslashes of ['\\', '\\\\\\']) {
+                    assert.deepEqual(convert(` a ${backslashes}. b `, true), convert(`a ${backslashes}. b`, false));
+                }
+                for (const backslashes of ['', '\\\\', '\\\\\\\\']) {
+                    assert.deepEqual(convert(` a${backslashes}. b `, true), convert(`a${backslashes}.b`, false));
+                }
+            });
+
+            it('should trim the whitespace next to a backslash when trimming header fields', () => {
+                const convert = (header: string, trimHeaderFields: boolean) => csv2json(`${header}\n1`, { trimHeaderFields });
+
+                for (const [header, trimmed] of [
+                    ['a\\ ', 'a\\'],
+                    ['a\\ \t ', 'a\\'],
+                    [' \\a ', '\\a'],
+                    [' \\ ', '\\'],
+                    ['a . b\\ ', 'a.b\\'],
+                    ['a\\\\ . \\b', 'a\\\\.\\b']
+                ]) {
+                    assert.deepEqual(convert(header, true), convert(trimmed, false));
+                }
+            });
+
             it('should trim field values and still convert to json', () => {
                 const json = csv2json(csvTestData.trimFields, {
                     trimFieldValues: true

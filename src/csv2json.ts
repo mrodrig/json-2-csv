@@ -25,9 +25,7 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             if (options.expandNestedPaths === false) {
                 return headerKey.trim();
             }
-            return headerKey.split('.')
-                .map((component) => component.trim())
-                .join('.');
+            return utils.trimKeyPath(headerKey);
         }
         return headerKey;
     }

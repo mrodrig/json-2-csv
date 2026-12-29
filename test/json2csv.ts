@@ -434,6 +434,37 @@ export function runTests() {
                 assert.equal(csv, csvTestData.trimmedHeader);
             });
 
+            it('should keep the whitespace around a dot in a key when trimming the header fields', () => {
+                const csv = json2csv([{ ' No. of items ': 3, ' address ': { ' St. Name ': 'Main' } }], {
+                    trimHeaderFields: true
+                });
+                assert.equal(csv, 'No\\. of items,address.St\\. Name\n3,Main');
+            });
+
+            it('should only treat a dot after an odd number of backslashes as escaped when trimming the header fields', () => {
+                const convert = (key: string) => json2csv([], { keys: [key], trimHeaderFields: true });
+
+                for (const backslashes of ['\\', '\\\\\\']) {
+                    assert.equal(convert(` a ${backslashes}. b `), `a ${backslashes}. b\n`);
+                }
+                for (const backslashes of ['', '\\\\', '\\\\\\\\']) {
+                    assert.equal(convert(` a${backslashes}. b `), `a${backslashes}.b\n`);
+                }
+            });
+
+            it('should trim the whitespace next to a backslash when trimming the header fields', () => {
+                const csv = json2csv([{ 'a\\ ': 1, 'b\\ \t ': 2, ' \\c ': 3, ' \\ ': 4 }], { trimHeaderFields: true });
+                assert.equal(csv, 'a\\,b\\,\\c,\\\n1,2,3,4');
+
+                const nested = json2csv([], { keys: ['a . b\\ ', 'a\\\\ . \\c'], trimHeaderFields: true });
+                assert.equal(nested, 'a.b\\,a\\\\.\\c\n');
+            });
+
+            it('should keep the whitespace around a dot in a key that needs wrapping when trimming the header fields', () => {
+                const csv = json2csv([{ 'No. of items, total': 3, address: { ' St. Name, City': 'Main' } }], { trimHeaderFields: true });
+                assert.equal(csv, '"No\\. of items, total","address.St\\. Name, City"\n3,Main');
+            });
+
             it('should trim the field values when specified', () => {
                 const csv = json2csv(jsonTestData.trimFields, {
                     trimFieldValues: true
