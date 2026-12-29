@@ -442,6 +442,14 @@ export function runTests() {
                 assert.equal(csv, 'Full Name,age\nAlice,30');
             });
 
+            it('should not use the title of a key for another key that is the same when trimmed', () => {
+                const csv = json2csv([{ ' name ': 'Alice', name: 'Bob' }], {
+                    keys: [{ field: ' name ', title: 'Padded' }, 'name'],
+                    trimHeaderFields: true
+                });
+                assert.equal(csv, 'Padded,name\nAlice,Bob');
+            });
+
             it('should keep the whitespace around a dot in a key when trimming the header fields', () => {
                 const csv = json2csv([{ ' No. of items ': 3, ' address ': { ' St. Name ': 'Main' } }], {
                     trimHeaderFields: true
