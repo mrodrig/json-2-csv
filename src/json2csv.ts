@@ -336,8 +336,10 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
     /** RECORD FIELD FUNCTIONS **/
 
     function stillNeedsUnwind(params: Json2CsvParams): boolean{
+        const fields = params.headerFields.filter(utils.canSetPath);
+
         for (const record of params.records) {
-            for (const field of params.headerFields) {
+            for (const field of fields) {
                 if (utils.getStoredArray(record, field)) {
                     return true;
                 }
@@ -358,7 +360,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
     function unwindRecordsIfNecessary(params: Json2CsvParams, finalPass = false): Json2CsvParams {
         if (options.unwindArrays) {
             // Unwind each document at each header field
-            params.headerFields.forEach((headerField) => {
+            params.headerFields.filter(utils.canSetPath).forEach((headerField) => {
                 params.records = utils.unwind(params.records, headerField);
             });
 

@@ -200,6 +200,7 @@ Returns the CSV `string` or rejects with an `Error` if there was an issue.
       5cf7ca3616c91100018844bf,Cars,"[{""name"":""Supercharger""},{""name"":""Turbocharger""}]"
       ```
   	* Note: This may result in CSV output that does not map back exactly to the original JSON.
+  	* Note: Arrays under protected keys such as `constructor` and `prototype` are not unwound.
   * `useDateIso8601Format` - Boolean - Should date values be converted to an ISO8601 date string?
     * Default: `false`
     * Note: If selected, values will be converted using `toISOString()` rather than `toString()` or `toLocaleString()` depending on the other options provided.
