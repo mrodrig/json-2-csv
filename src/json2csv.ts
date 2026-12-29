@@ -123,7 +123,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
     /**
      * If so specified, this filters the detected key paths to exclude any keys that have been specified
      */
-    function filterExcludedKeys(keyPaths: string[]) {
+    function filterExcludedKeys(keyPaths: string[], records: object[] = []) {
         if (options.excludeKeys && options.excludeKeysMode === 'literal') {
             const excludedPrefixes = options.excludeKeys.map((excludedKey) => {
                 const key = unescapeDots(String(excludedKey));
@@ -138,10 +138,13 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             return keyPaths.filter((keyPath) => {
                 const escapedDots = hasBackslashEnding ? new Map<number, number>() : undefined;
                 const path = unescapeDots(keyPath, escapedDots);
+                const isTopLevelDottedKey = keyPath.startsWith('.') &&
+                    records.every((record) => record === null || record === undefined || typeof record !== 'object' || !('' in record)) &&
+                    records.some((record) => record !== null && record !== undefined && typeof record === 'object' && keyPath in record);
                 return !excludedPrefixes.some(({ key, prefix, backslashes }) => {
                     // A run before a dot may be part of the parent name or include extra escaping from array expansion.
-                    // For the empty key only a real separator counts: a top-level key such as '.x' is escaped ('\\.x')
-                    return path === key || (path.startsWith(prefix) && (key !== '' || keyPath.startsWith('.')) &&
+                    // An explicit '.x' selector needs record data to distinguish a top-level dotted key from an empty-key descendant.
+                    return path === key || (path.startsWith(prefix) && (key !== '' || (keyPath.startsWith('.') && !isTopLevelDottedKey)) &&
                         (escapedDots?.get(prefix.length - 1) ?? 0) >= backslashes);
                 });
             });
@@ -319,13 +322,13 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
 
             options.keys = matchedKeys;
             if (!options.unwindArrays) {
-                const filtered = filterExcludedKeys(matchedKeys);
+                const filtered = filterExcludedKeys(matchedKeys, data);
 
                 return sortHeaderFields(filtered);
             }
         }
 
-        const filtered = filterExcludedKeys(processed);
+        const filtered = filterExcludedKeys(processed, data);
 
         return sortHeaderFields(filtered);
     }
@@ -375,7 +378,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             // If keys were provided, set the headerFields back to the provided keys after unwinding:
             if (options.keys) {
                 const userSelectedFields = convertKeysToHeaderFields();
-                params.headerFields = sortHeaderFields(filterExcludedKeys(userSelectedFields));
+                params.headerFields = sortHeaderFields(filterExcludedKeys(userSelectedFields, params.records));
             }
 
             return params;
