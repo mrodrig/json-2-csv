@@ -1901,6 +1901,33 @@ export function runTests() {
                     'number,boolean,string,list\n8,false,z,1\n8,false,z,2');
             });
 
+            it('should convert a boxed primitive with another prototype like JSON when unwinding arrays', () => {
+                const value = Object.setPrototypeOf(new Boolean(false), Object.prototype);
+
+                assert.equal(json2csv([{ value, list: [] }], { unwindArrays: true }), 'value,list\nfalse,');
+            });
+
+            it('should throw for a boxed number that converts to a BigInt when unwinding arrays', () => {
+                const value = Object.assign(new Number(7), { [Symbol.toPrimitive]: () => BigInt(8) });
+
+                assert.throws(() => json2csv([{ value, list: [] }], { unwindArrays: true }), TypeError);
+            });
+
+            it('should read the toJSON method of a value once when unwinding arrays', () => {
+                let reads = 0;
+                const when = Object.defineProperty(new Date(0), 'toJSON', {
+                    get: () => reads++ ? Date.prototype.toJSON : () => 'CUSTOM'
+                });
+
+                assert.equal(json2csv([{ when, list: [] }], { unwindArrays: true }), 'when,list\nCUSTOM,');
+            });
+
+            it('should use a toJSON method that has an own call property when unwinding arrays', () => {
+                const toJSON = Object.assign((key: string) => key.toUpperCase(), { call: 'metadata' });
+
+                assert.equal(json2csv([{ id: { toJSON }, list: [] }], { unwindArrays: true }), 'id,list\nID,');
+            });
+
             it('should unwind arrays that have an own map property', () => {
                 const values = Object.assign([10, 20], { map: 'label' });
 

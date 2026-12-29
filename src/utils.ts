@@ -184,9 +184,10 @@ function isBoxed(valueOf: () => unknown, value: object): boolean {
  * Converts a boxed primitive in the way JSON.stringify does, and returns other objects as they are
  */
 function unboxPrimitive(value: object): unknown {
-    if (Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype) return value;
+    // A quick way out for most objects, since the checks below are slow. It does not depend on the prototype
+    if (!(Symbol.toStringTag in value) && /Object|Array/.test(Object.prototype.toString.call(value))) return value;
     if (isBoxed(String.prototype.valueOf, value)) return String(value);
-    if (isBoxed(Number.prototype.valueOf, value)) return Number(value);
+    if (isBoxed(Number.prototype.valueOf, value)) return +value;
     if (isBoxed(Boolean.prototype.valueOf, value)) return Boolean.prototype.valueOf.call(value);
     if (isBoxed(BigInt.prototype.valueOf, value)) return BigInt.prototype.valueOf.call(value);
     return value;
@@ -200,15 +201,14 @@ function unboxPrimitive(value: object): unknown {
 function cloneProperty(holder: object, key: string, parents: object[]): unknown {
     let value: unknown = Reflect.get(holder, key);
 
-    if (value === undefined || value instanceof Date && value.toJSON === nativeDateToJson) {
-        return value;
-    }
     if (typeof value === 'object' && value !== null || typeof value === 'function' || typeof value === 'bigint') {
         const { toJSON } = value as { toJSON?: unknown };
-        if (typeof toJSON === 'function') value = toJSON.call(value, key);
+        if (toJSON === nativeDateToJson && value instanceof Date) return value;
+        if (typeof toJSON === 'function') value = Reflect.apply(toJSON, value, [key]);
+        if (value === undefined) return noJsonValue;
     }
     if (typeof value === 'object' && value !== null) value = unboxPrimitive(value);
-    if (value === undefined || typeof value === 'function' || typeof value === 'symbol') return noJsonValue;
+    if (typeof value === 'function' || typeof value === 'symbol') return noJsonValue;
     if (typeof value !== 'object' || value === null) return value;
     if (parents.includes(value)) throw new TypeError('Converting circular structure to JSON');
 
