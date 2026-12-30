@@ -16,9 +16,10 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
      * Trims the header key, if specified by the user via the provided options
      */
     function processHeaderKey(headerKey: string) {
-        const unwrapped = removeWrapDelimitersFromValue(headerKey);
-        headerKey = !options.headerFields && unwrapped !== headerKey ?
-            decodeWrappedField(headerKey) : unwrapped;
+        // Names given in the headerFields option are not csv, so they have no wrap delimiters to remove
+        if (!options.headerFields && removeWrapDelimitersFromValue(headerKey) !== headerKey) {
+            headerKey = decodeWrappedField(headerKey);
+        }
         if (options.trimHeaderFields) {
             // In literal mode, dots are part of the key rather than path separators,
             //   so trimming each component would merge distinct headers into one key
