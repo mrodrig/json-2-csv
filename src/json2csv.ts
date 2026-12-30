@@ -367,8 +367,11 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                 });
 
             // An empty value alone on the last row looks like a trailing EOL, which csv2json ignores.
-            //   Wrap it so that the record is not lost.
-            if (index === params.records.length - 1 && processedRecordData.length === 1 && processedRecordData[0].value === '') {
+            //   Wrap it so that the record is not lost. When the EOL contains the wrap delimiter, the
+            //   wrapped value could be read as part of the EOL, so the row is left as it is.
+            if (processedRecordData.length === 1 && processedRecordData[0].value === '' &&
+                index === params.records.length - 1 &&
+                !options.delimiter.eol.includes(options.delimiter.wrap)) {
                 return options.delimiter.wrap + options.delimiter.wrap;
             }
 

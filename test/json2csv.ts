@@ -1066,6 +1066,17 @@ export function runTests() {
                 assert.deepEqual(csv2json(csv, { delimiter }), records);
             });
 
+            it('should not wrap a lone empty value when the EOL contains the wrap delimiter', () => {
+                // The wrapped value would run into the EOL before it, which changes the value of the previous record
+                const delimiter = { eol: '"\n' };
+                const csv = json2csv([{ a: ',' }, { a: '' }], { delimiter });
+                assert.equal(csv, 'a"\n",""\n');
+                assert.deepEqual(csv2json(csv, { delimiter }), [{ a: ',' }]);
+
+                // The wrapped value would be the same as the EOL
+                assert.equal(json2csv([{ a: 'x' }, { a: '' }], { delimiter: { eol: '""' } }), 'a""x""');
+            });
+
             it('should wrap the resolved title rather than the raw key when wrapAllFields and keys with titles are specified', () => {
                 const csv = json2csv([{ price: 5, qty: 2 }], {
                     keys: [{ field: 'price', title: 'Price, USD' }, 'qty'],
