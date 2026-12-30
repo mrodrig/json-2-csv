@@ -464,6 +464,12 @@ export function runTests() {
                 assert.deepEqual(json, [{ 'a.b': 'v1', c: 'v2' }]);
             });
 
+            it('should keep wrap delimiters in the provided header fields', () => {
+                const json = csv2json('v1,v2,v3', { headerFields: ['"a"', 'say "b"', '"c d"'] });
+
+                assert.deepEqual(json, [{ '"a"': 'v1', 'say "b"': 'v2', '"c d"': 'v3' }]);
+            });
+
             it('should still expand dots in the header fields by default', () => {
                 const json = csv2json('a.b.c\n1');
 
