@@ -278,12 +278,13 @@ function cloneRecord(record: unknown): unknown {
  */
 function unwindItem(accumulator: unknown[], item: unknown, fieldPath: string) {
     const valueToUnwind = getStoredArray(item, fieldPath);
-    let cloned = cloneRecord(item);
+    const cloned = cloneRecord(item);
 
     if (valueToUnwind && valueToUnwind.length) {
+        // Take the array out first, otherwise the copy for each row contains all of its values
+        setPath(cloned, fieldPath, '');
         valueToUnwind.forEach((val) => {
-            cloned = cloneRecord(item);
-            accumulator.push(setPath(cloned, fieldPath, val));
+            accumulator.push(setPath(cloneRecord(cloned), fieldPath, val));
         });
     } else if (valueToUnwind) {
         // Push an empty string so the value is empty since there are no values
