@@ -1298,6 +1298,15 @@ export function runTests() {
                 assert.deepStrictEqual(json, [{ limit: '39e1804' }, { limit: '-39e1804' }]);
             });
 
+            it('should keep thrown parser values as the original field text', () => {
+                const json = csv2json('limit\n1', {
+                    parseValue: () => {
+                        throw Infinity;
+                    }
+                });
+                assert.deepStrictEqual(json, [{ limit: '1' }]);
+            });
+
             it('should be able to parse CSV with no header line provided', () => {
                 const headerlessCsv = csvTestData.unwindWithSpecifiedKeys.split(options.delimiter.eol)
                     .splice(1)
