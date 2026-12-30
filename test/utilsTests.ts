@@ -138,6 +138,78 @@ export function runTests() {
                 assert.deepEqual(removeEmptyFields([undefined, null, '', false, 0, 'value']), [false, 0, 'value']);
             });
 
+            it('should read each property once for a copy when unwinding', () => {
+                let reads = 0;
+                const record = {
+                    get a() {
+                        reads++;
+                        return 'A';
+                    },
+                    get b() {
+                        return reads;
+                    },
+                    nested: [{
+                        get c() {
+                            return new Date(++reads);
+                        }
+                    }],
+                    list: []
+                };
+
+                assert.deepEqual(unwind([record], 'list'), [{ a: 'A', b: 1, nested: [{ c: new Date(2) }], list: '' }] as unknown);
+            });
+
+            it('should read array items with a hidden getter once for a copy when unwinding', () => {
+                let reads = 0;
+                const values = [0];
+                Object.defineProperty(values, 0, { enumerable: false, get: () => ++reads });
+
+                assert.deepEqual(unwind([{ values, list: [] }], 'list'), [{ values: [1], list: '' }] as unknown);
+            });
+
+            it('should copy a property that is frozen by its toJSON method when unwinding', () => {
+                const record: Record<string, unknown> = {
+                    get a() {
+                        return {
+                            toJSON: () => {
+                                Object.defineProperty(record, 'a', { value: 'frozen', configurable: false, writable: false });
+                                return 'A';
+                            }
+                        };
+                    },
+                    list: []
+                };
+
+                assert.deepEqual(unwind([record], 'list'), [{ a: 'A', list: '' }]);
+            });
+
+            it('should not take other objects for boxed primitives when unwinding', () => {
+                const text = Object.create(String.prototype),
+                    proxy = new Proxy(new String('ab'), {}),
+                    tag = {
+                        get a() {
+                            return 1;
+                        },
+                        get [Symbol.toStringTag]() {
+                            throw new Error('tag');
+                        }
+                    };
+
+                assert.deepEqual(unwind([{ text, proxy, tag, list: [] }], 'list') as unknown,
+                    [{ text: {}, proxy: { 0: 'a', 1: 'b' }, tag: { a: 1 }, list: '' }]);
+            });
+
+            it('should copy a property named __proto__ and reject records that JSON rejects when unwinding', () => {
+                const record = JSON.parse('{"__proto__":{"a":1},"list":[]}');
+                const [copy] = unwind([record], 'list');
+                assert.deepEqual(Object.keys(copy), ['__proto__', 'list']);
+                assert.equal(Object.getPrototypeOf(copy), Object.prototype);
+
+                record.self = record;
+                assert.throws(() => unwind([record], 'list'), TypeError);
+                assert.throws(() => unwind([{ toJSON: () => undefined }], 'list'), TypeError);
+            });
+
             it('should return the requested characters and unwind nested arrays', () => {
                 assert.equal(getNCharacters('abcde', 2, 2), 'cd');
                 assert.deepEqual(unwind(

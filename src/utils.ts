@@ -174,16 +174,115 @@ export function getStoredArray(item: unknown, fieldPath: string): unknown[] | nu
     return Array.isArray(value) && value === evaluatePath(item, fieldPath) ? value : null;
 }
 
+// Kept to tell a date with the built-in method from one with a custom method, even if the prototype is changed later
+const nativeDateToJson = Date.prototype.toJSON;
+
+const noJsonValue = Symbol('noJsonValue');
+
+/**
+ * Checks if an object is a boxed primitive (eg. new String('a')) of the type that the valueOf method belongs to
+ */
+function isBoxed(valueOf: () => unknown, value: object): boolean {
+    try {
+        valueOf.call(value);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * A quick way to rule out boxed primitives for most objects, since isBoxed is slow. It does not depend on the prototype
+ */
+function isPlain(value: object): boolean {
+    try {
+        return !(Symbol.toStringTag in value) && /Object|Array/.test(Object.prototype.toString.call(value));
+    } catch {
+        // The traps of a Proxy may throw for this symbol, which JSON.stringify does not read
+        return false;
+    }
+}
+
+/**
+ * Converts a boxed primitive in the way JSON.stringify does, and returns other objects as they are
+ */
+function unboxPrimitive(value: object): unknown {
+    if (isPlain(value)) return value;
+    if (isBoxed(String.prototype.valueOf, value)) return String(value);
+    if (isBoxed(Number.prototype.valueOf, value)) return +value;
+    if (isBoxed(Boolean.prototype.valueOf, value)) return Boolean.prototype.valueOf.call(value);
+    if (isBoxed(BigInt.prototype.valueOf, value)) return BigInt.prototype.valueOf.call(value);
+    return value;
+}
+
+/**
+ * Checks for a value made by JSON.rawJSON, which older supported runtimes do not have
+ */
+function isRawJson(value: unknown): value is { rawJSON: string } {
+    const { isRawJSON } = JSON as { isRawJSON?: (value: unknown) => boolean };
+    return isRawJSON !== undefined && isRawJSON(value);
+}
+
+/**
+ * Copies the value of a property in the way JSON.stringify and JSON.parse do (eg. toJSON is used, and
+ * a Map becomes an empty object), but keeps dates, undefined, BigInt and numbers such as NaN.
+ * Returns noJsonValue for a value that JSON leaves out.
+ */
+function cloneProperty(holder: object, key: string, parents: object[]): unknown {
+    let value: unknown = Reflect.get(holder, key);
+
+    if (typeof value === 'object' && value !== null || typeof value === 'function' || typeof value === 'bigint') {
+        const { toJSON } = value as { toJSON?: unknown };
+        if (toJSON === nativeDateToJson && value instanceof Date) return value;
+        if (typeof toJSON === 'function') value = Reflect.apply(toJSON, value, [key]);
+        if (value === undefined) return noJsonValue;
+    }
+    if (isRawJson(value)) return JSON.parse(value.rawJSON);
+    if (typeof value === 'object' && value !== null) value = unboxPrimitive(value);
+    if (typeof value === 'function' || typeof value === 'symbol') return noJsonValue;
+    if (typeof value !== 'object' || value === null) return value;
+    if (parents.includes(value)) throw new TypeError('Converting circular structure to JSON');
+
+    const source = value,
+        path = [...parents, source];
+
+    if (Array.isArray(source)) {
+        return Array.from({ length: source.length }, (_, index) => {
+            const item = cloneProperty(source, String(index), path);
+            return item === noJsonValue ? null : item;
+        });
+    }
+
+    const copy = {};
+    Object.keys(source).forEach((name) => {
+        const item = cloneProperty(source, name, path);
+        if (item !== noJsonValue) {
+            // Not an assignment, since that would set the prototype for the name __proto__
+            Object.defineProperty(copy, name, { value: item, configurable: true, enumerable: true, writable: true });
+        }
+    });
+    return copy;
+}
+
+/**
+ * Copies a record so that a path can be set in the copy
+ */
+function cloneRecord(record: unknown): unknown {
+    const copy = cloneProperty({ '': record }, '', []);
+    if (copy === noJsonValue) throw new TypeError('A record without a JSON representation can not be unwound');
+    return copy;
+}
+
 /**
  * Core function that unwinds an item at the provided path
  */
 function unwindItem(accumulator: unknown[], item: unknown, fieldPath: string) {
     const valueToUnwind = getStoredArray(item, fieldPath);
-    let cloned = deepCopy(item);
+    let cloned = cloneRecord(item);
 
     if (valueToUnwind && valueToUnwind.length) {
         valueToUnwind.forEach((val) => {
-            cloned = deepCopy(item);
+            cloned = cloneRecord(item);
             accumulator.push(setPath(cloned, fieldPath, val));
         });
     } else if (valueToUnwind) {
