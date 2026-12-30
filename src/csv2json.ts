@@ -582,8 +582,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
         const parsedJson = parseResult.value;
         // If parsedJson is anything aside from an error, then we want to use the parsed value
         // This allows us to interpret values like 'null' --> null, 'false' --> false
-        if (!parseResult.error && !utils.isInvalid(parsedJson) &&
-            (customValueParser || !utils.isInexactInteger(fieldValue, parsedJson))) {
+        if (!parseResult.error &&
+            (customValueParser || (!utils.isInvalid(parsedJson) && !utils.isInexactInteger(fieldValue, parsedJson)))) {
             return parsedJson;
         } else if (fieldValue === 'undefined') {
             return undefined;
