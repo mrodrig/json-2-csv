@@ -1907,6 +1907,18 @@ export function runTests() {
                 assert.equal(json2csv([{ value, list: [] }], { unwindArrays: true }), 'value,list\nfalse,');
             });
 
+            it('should not reject a Proxy with a trap that throws for Symbol.toStringTag when unwinding arrays', () => {
+                const value = new Proxy({ a: 1 }, {
+                    get(target, key, receiver) {
+                        if (key === Symbol.toStringTag) throw new Error('trap');
+                        return Reflect.get(target, key, receiver);
+                    },
+                    has: () => false
+                });
+
+                assert.equal(json2csv([{ value, list: [] }], { unwindArrays: true }), 'value.a,list\n1,');
+            });
+
             it('should throw for a boxed number that converts to a BigInt when unwinding arrays', () => {
                 const value = Object.assign(new Number(7), { [Symbol.toPrimitive]: () => BigInt(8) });
 

@@ -181,11 +181,22 @@ function isBoxed(valueOf: () => unknown, value: object): boolean {
 }
 
 /**
+ * A quick way to rule out boxed primitives for most objects, since isBoxed is slow. It does not depend on the prototype
+ */
+function isPlain(value: object): boolean {
+    try {
+        return !(Symbol.toStringTag in value) && /Object|Array/.test(Object.prototype.toString.call(value));
+    } catch {
+        // The traps of a Proxy may throw for this symbol, which JSON.stringify does not read
+        return false;
+    }
+}
+
+/**
  * Converts a boxed primitive in the way JSON.stringify does, and returns other objects as they are
  */
 function unboxPrimitive(value: object): unknown {
-    // A quick way out for most objects, since the checks below are slow. It does not depend on the prototype
-    if (!(Symbol.toStringTag in value) && /Object|Array/.test(Object.prototype.toString.call(value))) return value;
+    if (isPlain(value)) return value;
     if (isBoxed(String.prototype.valueOf, value)) return String(value);
     if (isBoxed(Number.prototype.valueOf, value)) return +value;
     if (isBoxed(Boolean.prototype.valueOf, value)) return Boolean.prototype.valueOf.call(value);
