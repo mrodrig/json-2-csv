@@ -543,11 +543,12 @@ export function runTests() {
             });
 
             it('should use a falsy empty field value for empty arrays when expanding array objects', () => {
-                const data = [{ a: ['x'] }, { a: [] }, { a: [null] }];
+                const data = [{ a: ['x'] }, { a: [] }, { a: [null] }, { a: [null, ''] }];
 
-                assert.equal(json2csv(data, { expandArrayObjects: true, emptyFieldValue: 0 }), 'a\nx\n0\n0');
-                assert.equal(json2csv(data, { expandArrayObjects: true, emptyFieldValue: false }), 'a\nx\nfalse\nfalse');
-                assert.equal(json2csv(data, { expandArrayObjects: true }), 'a\nx\n\n');
+                assert.equal(json2csv(data, { expandArrayObjects: true, emptyFieldValue: 0 }), 'a\nx\n0\n0\n0');
+                assert.equal(json2csv(data, { expandArrayObjects: true, emptyFieldValue: false }), 'a\nx\nfalse\nfalse\nfalse');
+                assert.equal(json2csv(data, { expandArrayObjects: true, emptyFieldValue: null }), 'a\nx\nnull\nnull\nnull');
+                assert.equal(json2csv(data, { expandArrayObjects: true }), 'a\nx\n\n\n');
             });
 
             it('should expand array objects when specified - with an object containing an empty array', () => {
