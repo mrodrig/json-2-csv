@@ -1278,6 +1278,26 @@ export function runTests() {
                 assert.deepEqual(json, updatedJson);
             });
 
+            it('should keep infinities returned by a custom value parser', () => {
+                const json = csv2json('limit\nunlimited\nnegative-unlimited\n12', {
+                    parseValue: (value) => {
+                        if (value === 'unlimited') {
+                            return Infinity;
+                        }
+                        if (value === 'negative-unlimited') {
+                            return -Infinity;
+                        }
+                        return Number(value);
+                    }
+                });
+                assert.deepStrictEqual(json, [{ limit: Infinity }, { limit: -Infinity }, { limit: 12 }]);
+            });
+
+            it('should keep overflowing numbers as strings with the built-in parser', () => {
+                const json = csv2json('limit\n39e1804\n-39e1804');
+                assert.deepStrictEqual(json, [{ limit: '39e1804' }, { limit: '-39e1804' }]);
+            });
+
             it('should be able to parse CSV with no header line provided', () => {
                 const headerlessCsv = csvTestData.unwindWithSpecifiedKeys.split(options.delimiter.eol)
                     .splice(1)
