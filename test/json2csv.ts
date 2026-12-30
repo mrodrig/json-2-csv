@@ -1877,6 +1877,14 @@ export function runTests() {
                 assert.equal(csv, 'a.b,a\n1,"{""b"":1}"\n,2\n,3');
             });
 
+            it('should keep an array under a key that can not be set when unwinding arrays', () => {
+                assert.equal(json2csv([{ constructor: ['Ferrari'], points: [25, 18] }], { unwindArrays: true }),
+                    'constructor,points\n"[""Ferrari""]",25\n"[""Ferrari""]",18');
+                assert.equal(json2csv([{ car: { prototype: [1] }, laps: [{ time: 80 }, { time: 79 }] }], { unwindArrays: true }),
+                    'car.prototype,laps.time\n[1],80\n[1],79');
+                assert.equal(json2csv([{ '': [1], a: [2, 3] }], { unwindArrays: true }), ',a\n[1],2\n[1],3');
+            });
+
             it('should not unwind the nested fields of an excluded array', () => {
                 const csv = json2csv([{ a: { b: 1 } }, { a: [{ b: 2 }, { b: 3 }] }], {
                     unwindArrays: true,

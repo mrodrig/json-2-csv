@@ -151,6 +151,17 @@ export function getNCharacters(str: string, start: number, n: number) {
  */
 
 /**
+ * Checks if setPath writes to the provided path. It ignores keys such as `constructor`,
+ * so an array stored there would still be there after every pass.
+ */
+export function canSetPath(fieldPath: string) {
+    if (!fieldPath) return false;
+
+    const target = setPath(Object.create(null), fieldPath, true, { maxArrayLength: Number.MAX_SAFE_INTEGER });
+    return evaluatePath(target, fieldPath) === true;
+}
+
+/**
  * Retrieves the array stored at the provided path, or null if there is none.
  * When the path leads through an array (eg. `a.b` when `a` is an array), evaluatePath
  * collects the values of all of its items in a new array. That array is not part of
