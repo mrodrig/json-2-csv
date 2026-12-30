@@ -581,9 +581,9 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
         const parsedJson = parseValue(fieldValue, wasWrapped);
         // If parsedJson is anything aside from an error, then we want to use the parsed value
         // This allows us to interpret values like 'null' --> null, 'false' --> false
-        // The built-in parsing keeps an integer with too many digits for a number as a string
-        if (!utils.isError(parsedJson) && !utils.isInvalid(parsedJson) &&
-            (customValueParser || !utils.isInexactInteger(fieldValue, parsedJson))) {
+        // Built-in parsing keeps overflowing numbers and inexact integers as strings.
+        if (!utils.isError(parsedJson) &&
+            (customValueParser || (!utils.isInvalid(parsedJson) && !utils.isInexactInteger(fieldValue, parsedJson)))) {
             return parsedJson;
         } else if (fieldValue === 'undefined') {
             return undefined;
