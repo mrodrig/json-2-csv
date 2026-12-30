@@ -406,7 +406,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
      * - Combine values for each line (by joining by field delimiter)
      */
     function processRecords(params: Json2CsvParams) {
-        params.recordString = params.records.map((record) => {
+        params.recordString = params.records.map((record, index) => {
             // Retrieve data for each of the headerFields from this record
             const recordFieldData = retrieveRecordFieldData(record, params.headerFields),
 
@@ -417,6 +417,18 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                     const stringified = customValueParser ? customValueParser(fieldValue, recordFieldValueToString) : recordFieldValueToString(fieldValue);
                     return wrapFieldValueWithMeta(stringified);
                 });
+
+            // An empty value alone on the last row looks like a trailing EOL, and one alone on the first row
+            //   looks like a leading blank line when there is no header. csv2json ignores both, so wrap the
+            //   value to keep the record. When the EOL contains the wrap delimiter, the wrapped value could
+            //   be read as part of the EOL, so the row is left as it is. So is the first row when the EOL
+            //   starts with the field delimiter, since csv2json reads a wrapped value before it as two fields.
+            if (processedRecordData.length === 1 && processedRecordData[0].value === '' &&
+                (index === params.records.length - 1 ||
+                    index === 0 && !options.prependHeader && !options.delimiter.eol.startsWith(options.delimiter.field)) &&
+                !options.delimiter.eol.includes(options.delimiter.wrap)) {
+                return options.delimiter.wrap + options.delimiter.wrap;
+            }
 
             // Join the record data by the field delimiter
             return joinRowAndProtectEol(processedRecordData);

@@ -547,7 +547,7 @@ export function runTests() {
 
                 assert.equal(json2csv(data, { expandArrayObjects: true, emptyFieldValue: 0 }), 'a\nx\n0\n0');
                 assert.equal(json2csv(data, { expandArrayObjects: true, emptyFieldValue: false }), 'a\nx\nfalse\nfalse');
-                assert.equal(json2csv(data, { expandArrayObjects: true }), 'a\nx\n\n');
+                assert.equal(json2csv(data, { expandArrayObjects: true }), 'a\nx\n\n""');
             });
 
             it('should expand array objects when specified - with an object containing an empty array', () => {
@@ -1301,6 +1301,123 @@ export function runTests() {
                 const records = [{ a: 'x,y', b: 'has "quotes"', c: 'multi\nline', d: 'plain' }];
                 const csv = json2csv(records, { wrapAllFields: true });
                 assert.deepEqual(csv2json(csv), records);
+            });
+
+            it('should wrap an empty value that is alone on the last row so that the record is not lost', () => {
+                const cases: Array<[{ a: string }[], string]> = [
+                    [[{ a: '' }], 'a\n""'],
+                    [[{ a: 'x' }, { a: '' }], 'a\nx\n""'],
+                    [[{ a: '' }, { a: '' }], 'a\n\n""'],
+                    [[{ a: '' }, { a: 'x' }], 'a\n\nx']
+                ];
+                for (const [records, expectedCsv] of cases) {
+                    const csv = json2csv(records);
+                    assert.equal(csv, expectedCsv);
+                    assert.deepEqual(csv2json(csv), records);
+                }
+
+                const records = [{ a: 'x' }, { a: '' }];
+                const delimiter = { wrap: '\'', eol: '\r\n' };
+                const csv = json2csv(records, { delimiter });
+                assert.equal(csv, 'a\r\nx\r\n\'\'');
+                assert.deepEqual(csv2json(csv, { delimiter }), records);
+            });
+
+            it('should wrap an empty value that is alone on the first row when there is no header', () => {
+                const cases: Array<[{ a: string }[], string]> = [
+                    [[{ a: '' }, { a: 'x' }], '""\nx'],
+                    [[{ a: '' }, { a: '' }], '""\n""'],
+                    [[{ a: '' }, { a: '' }, { a: 'x' }], '""\n\nx']
+                ];
+                for (const [records, expectedCsv] of cases) {
+                    const csv = json2csv(records, { prependHeader: false });
+                    assert.equal(csv, expectedCsv);
+                    assert.deepEqual(csv2json(csv, { headerFields: ['a'] }), records);
+                }
+
+                // An EOL that starts with the field delimiter would split the wrapped value into two fields
+                const delimiter = { eol: ',\n' };
+                const csv = json2csv([{ a: '' }, { a: 'x' }, { a: '' }, { a: 'y' }], { delimiter, prependHeader: false });
+                assert.equal(csv, ',\nx,\n,\ny');
+                assert.deepEqual(csv2json(csv, { delimiter, headerFields: ['a'] }), [{ a: 'x' }, { a: '' }, { a: 'y' }]);
+            });
+
+            it('should not wrap a lone empty value when the EOL contains the wrap delimiter', () => {
+                // The wrapped value would run into the EOL before it, which changes the value of the previous record
+                const delimiter = { eol: '"\n' };
+                const csv = json2csv([{ a: ',' }, { a: '' }], { delimiter });
+                assert.equal(csv, 'a"\n",""\n');
+                assert.deepEqual(csv2json(csv, { delimiter }), [{ a: ',' }]);
+
+                // The wrapped value would be the same as the EOL
+                assert.equal(json2csv([{ a: 'x' }, { a: '' }], { delimiter: { eol: '""' } }), 'a""x""');
+            });
+
+            it('should keep lone empty values with every combination of custom delimiters, with and without a header', () => {
+                const recordSets = [
+                    [{ a: '' }],
+                    [{ a: 'x' }, { a: '' }],
+                    [{ a: '' }, { a: 'x' }],
+                    [{ a: '' }, { a: '' }, { a: '' }],
+                    [{ a: 'x' }, { a: '' }, { a: '' }, { a: 'y' }, { a: '' }, { a: '' }],
+                    // Values that are wrapped or escaped right before the empty one
+                    ...[',', ';', '\t', '|', '"', '\'', 'a"b', 'a\'b', '\n', '\r\n'].map((a) => [{ a }, { a: '' }])
+                ];
+
+                for (const field of [',', ';', '\t', '|']) {
+                    for (const wrap of ['"', '\'', '`']) {
+                        for (const eol of ['\n', '\r\n', '\r', '~~']) {
+                            for (const prependHeader of [true, false]) {
+                                for (const wrapAllFields of [true, false]) {
+                                    const delimiter = { field, wrap, eol };
+                                    const readOptions = prependHeader ? { delimiter } : { delimiter, headerFields: ['a'] };
+
+                                    for (const records of recordSets) {
+                                        const csv = json2csv(records, { delimiter, prependHeader, wrapAllFields });
+                                        const message = JSON.stringify({ delimiter, prependHeader, wrapAllFields, records, csv });
+
+                                        assert.ok(records[records.length - 1].a !== '' || csv.endsWith(wrap + wrap), message);
+                                        assert.deepEqual(csv2json(csv, readOptions), records, message);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            it('should only wrap a lone empty value when the optional wrapping is disabled', () => {
+                const options = { wrapAllFields: false, wrapBooleans: false };
+                assert.equal(json2csv([{ a: true }, { a: 'x' }, { a: '' }], options), 'a\ntrue\nx\n""');
+                assert.equal(json2csv([{ a: 'x' }, { a: 'y' }], options), 'a\nx\ny');
+
+                // An empty wrap delimiter falls back to the default one
+                assert.equal(json2csv([{ a: 'x' }, { a: '' }], { ...options, delimiter: { wrap: '' } }), 'a\nx\n""');
+            });
+
+            it('should not wrap empty values when there is more than one column', () => {
+                const records = [{ a: '', b: '' }, { a: 'x', b: '' }, { a: '', b: '' }];
+
+                const csv = json2csv(records);
+                assert.equal(csv, 'a,b\n,\nx,\n,');
+                assert.deepEqual(csv2json(csv), records);
+
+                const csvWithoutHeader = json2csv(records, { prependHeader: false });
+                assert.equal(csvWithoutHeader, ',\nx,\n,');
+                assert.deepEqual(csv2json(csvWithoutHeader, { headerFields: ['a', 'b'] }), records);
+            });
+
+            it('should wrap a lone empty value on the last row only when emptyFieldValue leaves it empty', () => {
+                for (const empty of [undefined, null, '']) {
+                    const records = [{ a: 'x' }, { a: empty }];
+
+                    const csv = json2csv(records, { emptyFieldValue: '' });
+                    assert.equal(csv, 'a\nx\n""');
+                    assert.deepEqual(csv2json(csv), [{ a: 'x' }, { a: '' }]);
+
+                    assert.equal(json2csv(records, { emptyFieldValue: 'N/A' }), 'a\nx\nN/A');
+                    assert.equal(json2csv(records, { emptyFieldValue: 0 }), 'a\nx\n0');
+                }
             });
 
             it('should wrap the resolved title rather than the raw key when wrapAllFields and keys with titles are specified', () => {
