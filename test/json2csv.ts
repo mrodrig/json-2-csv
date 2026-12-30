@@ -1096,6 +1096,73 @@ export function runTests() {
                 assert.equal(json2csv([{ a: 'x' }, { a: '' }], { delimiter: { eol: '""' } }), 'a""x""');
             });
 
+            it('should keep lone empty values with every combination of custom delimiters, with and without a header', () => {
+                const recordSets = [
+                    [{ a: '' }],
+                    [{ a: 'x' }, { a: '' }],
+                    [{ a: '' }, { a: 'x' }],
+                    [{ a: '' }, { a: '' }, { a: '' }],
+                    [{ a: 'x' }, { a: '' }, { a: '' }, { a: 'y' }, { a: '' }, { a: '' }],
+                    // Values that are wrapped or escaped right before the empty one
+                    ...[',', ';', '\t', '|', '"', '\'', 'a"b', 'a\'b', '\n', '\r\n'].map((a) => [{ a }, { a: '' }])
+                ];
+
+                for (const field of [',', ';', '\t', '|']) {
+                    for (const wrap of ['"', '\'', '`']) {
+                        for (const eol of ['\n', '\r\n', '\r', '~~']) {
+                            for (const prependHeader of [true, false]) {
+                                for (const wrapAllFields of [true, false]) {
+                                    const delimiter = { field, wrap, eol };
+                                    const readOptions = prependHeader ? { delimiter } : { delimiter, headerFields: ['a'] };
+
+                                    for (const records of recordSets) {
+                                        const csv = json2csv(records, { delimiter, prependHeader, wrapAllFields });
+                                        const message = JSON.stringify({ delimiter, prependHeader, wrapAllFields, records, csv });
+
+                                        assert.ok(records[records.length - 1].a !== '' || csv.endsWith(wrap + wrap), message);
+                                        assert.deepEqual(csv2json(csv, readOptions), records, message);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            it('should only wrap a lone empty value when the optional wrapping is disabled', () => {
+                const options = { wrapAllFields: false, wrapBooleans: false };
+                assert.equal(json2csv([{ a: true }, { a: 'x' }, { a: '' }], options), 'a\ntrue\nx\n""');
+                assert.equal(json2csv([{ a: 'x' }, { a: 'y' }], options), 'a\nx\ny');
+
+                // An empty wrap delimiter falls back to the default one
+                assert.equal(json2csv([{ a: 'x' }, { a: '' }], { ...options, delimiter: { wrap: '' } }), 'a\nx\n""');
+            });
+
+            it('should not wrap empty values when there is more than one column', () => {
+                const records = [{ a: '', b: '' }, { a: 'x', b: '' }, { a: '', b: '' }];
+
+                const csv = json2csv(records);
+                assert.equal(csv, 'a,b\n,\nx,\n,');
+                assert.deepEqual(csv2json(csv), records);
+
+                const csvWithoutHeader = json2csv(records, { prependHeader: false });
+                assert.equal(csvWithoutHeader, ',\nx,\n,');
+                assert.deepEqual(csv2json(csvWithoutHeader, { headerFields: ['a', 'b'] }), records);
+            });
+
+            it('should wrap a lone empty value on the last row only when emptyFieldValue leaves it empty', () => {
+                for (const empty of [undefined, null, '']) {
+                    const records = [{ a: 'x' }, { a: empty }];
+
+                    const csv = json2csv(records, { emptyFieldValue: '' });
+                    assert.equal(csv, 'a\nx\n""');
+                    assert.deepEqual(csv2json(csv), [{ a: 'x' }, { a: '' }]);
+
+                    assert.equal(json2csv(records, { emptyFieldValue: 'N/A' }), 'a\nx\nN/A');
+                    assert.equal(json2csv(records, { emptyFieldValue: 0 }), 'a\nx\n0');
+                }
+            });
+
             it('should wrap the resolved title rather than the raw key when wrapAllFields and keys with titles are specified', () => {
                 const csv = json2csv([{ price: 5, qty: 2 }], {
                     keys: [{ field: 'price', title: 'Price, USD' }, 'qty'],
