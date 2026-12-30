@@ -578,11 +578,11 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
      */
     function processRecordValue(fieldValue: string, wasWrapped: boolean) {
         // If the value is an array representation, convert it
-        const parsedJson = parseValue(fieldValue, wasWrapped);
+        const parseResult = parseValue(fieldValue, wasWrapped);
+        const parsedJson = parseResult.value;
         // If parsedJson is anything aside from an error, then we want to use the parsed value
         // This allows us to interpret values like 'null' --> null, 'false' --> false
-        // Built-in parsing keeps overflowing numbers and inexact integers as strings.
-        if (!utils.isError(parsedJson) &&
+        if (!parseResult.error &&
             (customValueParser || (!utils.isInvalid(parsedJson) && !utils.isInexactInteger(fieldValue, parsedJson)))) {
             return parsedJson;
         } else if (fieldValue === 'undefined') {
@@ -788,19 +788,19 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             // A caller who supplies a parser decides what a value is, so the guards below, which keep the
             //   built-in json detection from corrupting a quoted string, do not apply to it.
             if (!customValueParser && (isWrapLiteral || isQuoted) && !utils.isDateRepresentation(value)) {
-                return value;
+                return { value, error: false };
             }
 
             const parsedJson = valueParserFn(value);
 
             // If the parsed value is an array, then we also need to trim record values, if specified
             if (Array.isArray(parsedJson)) {
-                return trimArrayValues(parsedJson);
+                return { value: trimArrayValues(parsedJson), error: false };
             }
 
-            return parsedJson;
+            return { value: parsedJson, error: false };
         } catch (err) {
-            return err;
+            return { value: err, error: true };
         }
     }
 
