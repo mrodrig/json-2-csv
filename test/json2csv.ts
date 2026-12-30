@@ -1066,6 +1066,25 @@ export function runTests() {
                 assert.deepEqual(csv2json(csv, { delimiter }), records);
             });
 
+            it('should wrap an empty value that is alone on the first row when there is no header', () => {
+                const cases: Array<[{ a: string }[], string]> = [
+                    [[{ a: '' }, { a: 'x' }], '""\nx'],
+                    [[{ a: '' }, { a: '' }], '""\n""'],
+                    [[{ a: '' }, { a: '' }, { a: 'x' }], '""\n\nx']
+                ];
+                for (const [records, expectedCsv] of cases) {
+                    const csv = json2csv(records, { prependHeader: false });
+                    assert.equal(csv, expectedCsv);
+                    assert.deepEqual(csv2json(csv, { headerFields: ['a'] }), records);
+                }
+
+                // An EOL that starts with the field delimiter would split the wrapped value into two fields
+                const delimiter = { eol: ',\n' };
+                const csv = json2csv([{ a: '' }, { a: 'x' }, { a: '' }, { a: 'y' }], { delimiter, prependHeader: false });
+                assert.equal(csv, ',\nx,\n,\ny');
+                assert.deepEqual(csv2json(csv, { delimiter, headerFields: ['a'] }), [{ a: 'x' }, { a: '' }, { a: 'y' }]);
+            });
+
             it('should not wrap a lone empty value when the EOL contains the wrap delimiter', () => {
                 // The wrapped value would run into the EOL before it, which changes the value of the previous record
                 const delimiter = { eol: '"\n' };
