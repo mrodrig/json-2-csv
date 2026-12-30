@@ -1919,6 +1919,15 @@ export function runTests() {
                 assert.equal(json2csv([{ value, list: [] }], { unwindArrays: true }), 'value.a,list\n1,');
             });
 
+            it('should convert a JSON.rawJSON value like JSON when unwinding arrays', function () {
+                const { rawJSON } = JSON as { rawJSON?: (text: string) => unknown };
+                if (!rawJSON) this.skip();
+                const value = { toJSON: () => rawJSON('123') };
+
+                assert.equal(json2csv([{ value, text: rawJSON('"abc"'), list: [] }], { unwindArrays: true }),
+                    'value,text,list\n123,abc,');
+            });
+
             it('should throw for a boxed number that converts to a BigInt when unwinding arrays', () => {
                 const value = Object.assign(new Number(7), { [Symbol.toPrimitive]: () => BigInt(8) });
 

@@ -205,6 +205,14 @@ function unboxPrimitive(value: object): unknown {
 }
 
 /**
+ * Checks for a value made by JSON.rawJSON, which older supported runtimes do not have
+ */
+function isRawJson(value: unknown): value is { rawJSON: string } {
+    const { isRawJSON } = JSON as { isRawJSON?: (value: unknown) => boolean };
+    return isRawJSON !== undefined && isRawJSON(value);
+}
+
+/**
  * Copies the value of a property in the way JSON.stringify and JSON.parse do (eg. toJSON is used, and
  * a Map becomes an empty object), but keeps dates, undefined, BigInt and numbers such as NaN.
  * Returns noJsonValue for a value that JSON leaves out.
@@ -218,6 +226,7 @@ function cloneProperty(holder: object, key: string, parents: object[]): unknown 
         if (typeof toJSON === 'function') value = Reflect.apply(toJSON, value, [key]);
         if (value === undefined) return noJsonValue;
     }
+    if (isRawJson(value)) return JSON.parse(value.rawJSON);
     if (typeof value === 'object' && value !== null) value = unboxPrimitive(value);
     if (typeof value === 'function' || typeof value === 'symbol') return noJsonValue;
     if (typeof value !== 'object' || value === null) return value;
