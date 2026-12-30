@@ -206,7 +206,8 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
 
         const resolvedHeaders = params.headerFields.map(function (field) {
             const lookupKey = trimHeaderField(field),
-                hasCustomTitle = fieldTitleMapKeys.includes(lookupKey),
+                keyTitle = keyTitles.get(field),
+                hasCustomTitle = keyTitle !== undefined || fieldTitleMapKeys.includes(lookupKey),
                 preserveWhitespace = options.prependHeader &&
                     !options.wrapAllFields &&
                     !hasCustomTitle &&
@@ -218,7 +219,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
 
             // If a custom field title was provided for this field, use that
             if (hasCustomTitle) {
-                headerKey = options.fieldTitleMap[lookupKey];
+                headerKey = keyTitle ?? options.fieldTitleMap[lookupKey];
             } else {
                 const resolvedField = preserveWhitespace ? trimWrappedHeaderField(field) : lookupKey;
                 // Otherwise, if the user doesn't want nested dots in keys to be escaped, then unescape them
@@ -281,6 +282,10 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         return params;
     }
 
+    // Titles from the keys option by their original field. The fieldTitleMap is looked up by the
+    //   trimmed field, which would miss the title of a field with whitespace around it
+    const keyTitles = new Map<string, string>();
+
     function convertKeysToHeaderFields() {
         if (!options.keys) return [];
 
@@ -291,6 +296,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                 //   unescaping in generateCsvHeader, so only explicit titles are registered
                 if (typeof key.title === 'string') {
                     options.fieldTitleMap[key.field] = key.title;
+                    keyTitles.set(key.field, key.title);
                 }
                 return key.field;
             }
