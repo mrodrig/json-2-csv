@@ -1880,6 +1880,12 @@ export function runTests() {
                 }), `${header}date,1,NaN,undefined,1\ndate,1,NaN,undefined,2`);
             });
 
+            it('should not find schema differences between the rows of an unwound array', () => {
+                const csv = json2csv([{ info: { a: 1 }, list: [1, 2] }], { unwindArrays: true, checkSchemaDifferences: true });
+
+                assert.equal(csv, 'info.a,list\n1,1\n1,2');
+            });
+
             it('should use the toJSON representation of objects when unwinding arrays', () => {
                 const id = { hex: '0102', toJSON: () => '0102' };
 

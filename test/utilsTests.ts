@@ -167,6 +167,20 @@ export function runTests() {
                 assert.deepEqual(unwind([{ values, list: [] }], 'list'), [{ values: [1], list: '' }] as unknown);
             });
 
+            it('should not copy the whole array for each of its items when unwinding', () => {
+                let copies = 0;
+                // A copied record contains the same Date, whose toJSON method is read for every copy
+                const date = Object.defineProperty(new Date(0), 'toJSON', {
+                    get: () => {
+                        copies++;
+                        return Date.prototype.toJSON;
+                    }
+                });
+
+                assert.equal(unwind([{ list: Array(100).fill(date) }], 'list').length, 100);
+                assert.equal(copies, 100);
+            });
+
             it('should copy a property that is frozen by its toJSON method when unwinding', () => {
                 const record: Record<string, unknown> = {
                     get a() {
