@@ -303,7 +303,9 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             // Next n characters, including the current character, where n = length(EOL delimiter)
             // This allows for the checking of an EOL delimiter when if it is more than a single character (eg. '\r\n')
             nextNChar = utils.getNCharacters(csv, index, eolDelimiterLength);
-            const isFieldDelimiter = isFieldDelimiterAt(index),
+            // A field delimiter inside a wrapped value is content, even when the wrap is never closed and the
+            //   delimiter ends the csv
+            const isFieldDelimiter = !stateVariables.insideWrapDelimiter && isFieldDelimiterAt(index),
                 // Number of characters the loop moves past, all of a field delimiter or a single character
                 tokenLength = isFieldDelimiter ? fieldDelimiterLength : 1,
                 isLastToken = index + tokenLength === csv.length,

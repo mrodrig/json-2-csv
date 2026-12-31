@@ -656,6 +656,25 @@ export function runTests() {
                 });
             });
 
+            [',', '||'].forEach((field) => {
+                it(`should keep a field delimiter that ends the csv inside an unclosed wrapped value (${field})`, () => {
+                    const testDelimiter = { delimiter: { field } };
+                    assert.deepEqual(csv2json(`h\n"x${field}`, testDelimiter), [{ h: `"x${field}` }]);
+                    assert.deepEqual(csv2json(`h\n"x${field}${field}`, testDelimiter), [{ h: `"x${field}${field}` }]);
+                    assert.deepEqual(csv2json(`h${field}k\n1${field}"x${field}`, testDelimiter), [{ h: 1, k: `"x${field}` }]);
+                });
+
+                // The closing wrap and the first character of the eol read as an escaped wrap. This eol is
+                //   documented as not supported for a row that ends with a wrapped value.
+                it(`should read a wrapped last value and an eol that starts with the wrap as one value (${field})`, () => {
+                    const testDelimiter = { delimiter: { field, eol: '";' } };
+                    assert.deepEqual(csv2json(`h${field}j";x${field}"${field}"";end${field}ok`, testDelimiter),
+                        [{ h: 'x', j: `"${field}";end${field}ok` }]);
+                    assert.deepEqual(csv2json(`h${field}j";"${field}"${field}x";end${field}ok`, testDelimiter),
+                        [{ h: field, j: 'x' }, { h: 'end', j: 'ok' }]);
+                });
+            });
+
             it('should round-trip values that hold part of a multi-character field delimiter', () => {
                 const testDelimiter = { delimiter: { field: '||' } },
                     documents = [
