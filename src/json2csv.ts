@@ -282,8 +282,8 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         return params;
     }
 
-    // Titles from the keys option by their original field. The fieldTitleMap is looked up by the
-    //   trimmed field, which would miss the title of a field with whitespace around it
+    // Key titles belong to the exact field. Adding them to fieldTitleMap would also
+    //   rename other fields that trim to the same lookup key.
     const keyTitles = new Map<string, string>();
 
     function convertKeysToHeaderFields() {
@@ -295,7 +295,6 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
                 //   its own title would replace its fieldTitleMap entry and short-circuit the dot
                 //   unescaping in generateCsvHeader, so only explicit titles are registered
                 if (typeof key.title === 'string') {
-                    options.fieldTitleMap[key.field] = key.title;
                     keyTitles.set(key.field, key.title);
                 }
                 return key.field;
