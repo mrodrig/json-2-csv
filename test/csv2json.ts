@@ -673,6 +673,13 @@ export function runTests() {
                     assert.deepEqual(csv2json(`h${field}j";"${field}"${field}x";end${field}ok`, testDelimiter),
                         [{ h: field, j: 'x' }, { h: 'end', j: 'ok' }]);
                 });
+
+                // The opening wrap and the start of the value read as the eol, the other half of the same limit.
+                it(`should read an opening wrap and a value that starts with the rest of the eol as an eol (${field})`, () => {
+                    const testDelimiter = { delimiter: { field, eol: '";' } };
+                    assert.deepEqual(csv2json(`h${field}j";";${field}"${field}x`, testDelimiter),
+                        [{ h: '', j: `"${field}x` }]);
+                });
             });
 
             it('should round-trip values that hold part of a multi-character field delimiter', () => {

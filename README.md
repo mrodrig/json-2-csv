@@ -63,7 +63,7 @@ Returns the CSV `string` or rejects with an `Error` if there was an issue.
       * Default: `"`
     * `eol` - String - End of Line Delimiter. 
       * Default: `\n`
-      * Note: An `eol` that starts with the `wrap` delimiter (e.g. `";`) is not supported when the last value of a row is wrapped. The closing wrap and the start of the `eol` read as an escaped wrap, so `csv2json` reads the next row as part of that value.
+      * Note: An `eol` that starts with the `wrap` delimiter (e.g. `";`) is not supported when the last value of a row is wrapped, or when a wrapped value starts with the rest of the `eol` (e.g. `;`). In the first case the closing wrap and the start of the `eol` read as an escaped wrap, so `csv2json` reads the next row as part of that value. In the second case the opening wrap and the start of the value can read as an `eol`, so `csv2json` can split the row there.
   * `emptyFieldValue` - Any - Value that, if specified, will be substituted in for field values that are `undefined`, `null`, or an empty string.
     * Default: none
   * `escapeHeaderNestedDots` - Boolean - Should nested dots in header keys be escaped?
@@ -229,7 +229,7 @@ Returns the JSON object array (`object[]`) or rejects with an `Error` if there w
       * Default: `"`
     * `eol` - String - End of Line Delimiter. 
       * Default: `\n`
-      * Note: An `eol` that starts with the `wrap` delimiter (e.g. `";`) is not supported when the last value of a row is wrapped. The closing wrap and the start of the `eol` read as an escaped wrap, so `csv2json` reads the next row as part of that value.
+      * Note: An `eol` that starts with the `wrap` delimiter (e.g. `";`) is not supported when the last value of a row is wrapped, or when a wrapped value starts with the rest of the `eol` (e.g. `;`). In the first case the closing wrap and the start of the `eol` read as an escaped wrap, so `csv2json` reads the next row as part of that value. In the second case the opening wrap and the start of the value can read as an `eol`, so `csv2json` can split the row there.
   * `excelBOM` - Boolean - Does the CSV contain a unicode character prepended in order to allow Excel to open a UTF-8 encoded file with non-ASCII characters present?
     * Default: `false`
   * `expandNestedPaths` - Boolean - Should `.` characters in the header fields be treated as nested path separators, expanding them into nested objects (ie. header field `info.name` becomes `{info: {name: ...}}`)? When `false`, header fields are used as literal keys instead.
