@@ -176,6 +176,25 @@ export function runTests() {
                 assert.deepEqual(json, jsonTestData.invalidParsedValues);
             });
 
+            // Test case for #270
+            it('should keep integers that a number cannot represent as strings', () => {
+                const records = [{ id: '34343423544543533545' }, { id: '9007199254740993' }, { id: '-9007199254740993' }];
+
+                assert.deepStrictEqual(csv2json('id\n34343423544543533545\n9007199254740993\n-9007199254740993'), records);
+                assert.deepStrictEqual(csv2json(json2csv(records)), records);
+            });
+
+            it('should still convert large numbers that keep their digits', () => {
+                const records = [{ n: Number.MAX_SAFE_INTEGER }, { n: 2 ** 53 }, { n: 12345678901234567000 }, { n: 1e21 }, { n: -1.5e300 }, { n: 0.1 }];
+
+                assert.deepStrictEqual(csv2json(json2csv(records)), records);
+            });
+
+            it('should let a custom parser convert integers that a number cannot represent', () => {
+                assert.deepStrictEqual(csv2json('id\n9007199254740993', { parseValue: JSON.parse }), [{ id: 2 ** 53 }]);
+                assert.deepStrictEqual(csv2json('id\n9007199254740993', { parseValue: BigInt }), [{ id: BigInt('9007199254740993') }]);
+            });
+
             // Test case for #155
             it('should properly convert empty field values if they occur at the end of the csv', () => {
                 const json = csv2json(csvTestData.emptyLastFieldValue);
@@ -443,6 +462,12 @@ export function runTests() {
                 });
 
                 assert.deepEqual(json, [{ 'a.b': 'v1', c: 'v2' }]);
+            });
+
+            it('should keep wrap delimiters in the provided header fields', () => {
+                const json = csv2json('v1,v2,v3', { headerFields: ['"a"', 'say "b"', '"c d"'] });
+
+                assert.deepEqual(json, [{ '"a"': 'v1', 'say "b"': 'v2', '"c d"': 'v3' }]);
             });
 
             it('should still expand dots in the header fields by default', () => {
@@ -800,6 +825,12 @@ export function runTests() {
                 assert.deepStrictEqual(csv2json('"\nabc",x,', { headerFields: ['a', 'b', ''] }), [{ a: '\nabc', b: 'x' }]);
             });
 
+            it('should keep the quotes and whitespace of a wrapped value that is a quoted string', () => {
+                for (const value of ['"hello"\n', '"hello" ', ' "hello" ', '\t"5"', '"a","b" ']) {
+                    assert.deepStrictEqual(csv2json(json2csv([{ a: value, b: 1 }])), [{ a: value, b: 1 }]);
+                }
+            });
+
             it('should keep a value that begins with the eol delimiter and is a double quoted string as text', () => {
                 // json detection reads a double quoted string whatever the configured wrap is, so a value
                 //   that opens with the eol delimiter keeps its quotes and its whitespace.
@@ -877,6 +908,28 @@ export function runTests() {
 
                 assert.strictEqual(json.length, recordCount);
                 assert.deepStrictEqual(json[0], { a: eol + 'a'.repeat(100), b: 'x' });
+            });
+
+            it('should not copy the records already converted for every record on a large csv', () => {
+                const recordCount = 1000,
+                    csv = 'a\n' + 'x\n'.repeat(recordCount),
+                    originalConcat = Array.prototype.concat;
+                let copied = 0,
+                    records: object[] = [];
+
+                Array.prototype.concat = function (this: unknown[], ...items: unknown[]) {
+                    copied += this.length;
+                    return originalConcat.apply(this, items);
+                } as typeof originalConcat;
+
+                try {
+                    records = csv2json(csv);
+                } finally {
+                    Array.prototype.concat = originalConcat;
+                }
+
+                assert.equal(records.length, recordCount);
+                assert.ok(copied <= recordCount, `expected at most ${recordCount} copied records, got ${copied}`);
             });
 
             it('should read a quoted header field that begins with the eol delimiter', () => {
@@ -1263,6 +1316,35 @@ export function runTests() {
                     parseValue: () => 'Parsed Value'
                 });
                 assert.deepEqual(json, updatedJson);
+            });
+
+            it('should keep infinities returned by a custom value parser', () => {
+                const json = csv2json('limit\nunlimited\nnegative-unlimited\n12', {
+                    parseValue: (value) => {
+                        if (value === 'unlimited') {
+                            return Infinity;
+                        }
+                        if (value === 'negative-unlimited') {
+                            return -Infinity;
+                        }
+                        return Number(value);
+                    }
+                });
+                assert.deepStrictEqual(json, [{ limit: Infinity }, { limit: -Infinity }, { limit: 12 }]);
+            });
+
+            it('should keep overflowing numbers as strings with the built-in parser', () => {
+                const json = csv2json('limit\n39e1804\n-39e1804');
+                assert.deepStrictEqual(json, [{ limit: '39e1804' }, { limit: '-39e1804' }]);
+            });
+
+            it('should keep thrown parser values as the original field text', () => {
+                const json = csv2json('limit\n1', {
+                    parseValue: () => {
+                        throw Infinity;
+                    }
+                });
+                assert.deepStrictEqual(json, [{ limit: '1' }]);
             });
 
             it('should be able to parse CSV with no header line provided', () => {

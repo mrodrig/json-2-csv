@@ -16,9 +16,10 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
      * Trims the header key, if specified by the user via the provided options
      */
     function processHeaderKey(headerKey: string) {
-        const unwrapped = removeWrapDelimitersFromValue(headerKey);
-        headerKey = !options.headerFields && unwrapped !== headerKey ?
-            decodeWrappedField(headerKey) : unwrapped;
+        // Names given in the headerFields option are not csv, so they have no wrap delimiters to remove
+        if (!options.headerFields && removeWrapDelimitersFromValue(headerKey) !== headerKey) {
+            headerKey = decodeWrappedField(headerKey);
+        }
         if (options.trimHeaderFields) {
             // In literal mode, dots are part of the key rather than path separators,
             //   so trimming each component would merge distinct headers into one key
@@ -582,24 +583,26 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
     /**
      * Retrieves the value for the record from the line at the provided key.
      */
-    function retrieveRecordValueFromLine(headerField: HeaderField, line: string[]) {
+    function retrieveRecordValueFromLine(headerField: HeaderField, line: string[], wrapped: boolean[]) {
         // If there is a value at the key's index, use it; otherwise, null
         const value = line[headerField.index];
 
         // Perform any necessary value conversions on the record value
-        return processRecordValue(value);
+        return processRecordValue(value, wrapped[headerField.index]);
     }
 
     /**
      * Processes the record's value by parsing the data to ensure the CSV is
      * converted to the JSON that created it.
      */
-    function processRecordValue(fieldValue: string) {
+    function processRecordValue(fieldValue: string, wasWrapped: boolean) {
         // If the value is an array representation, convert it
-        const parsedJson = parseValue(fieldValue);
+        const parseResult = parseValue(fieldValue, wasWrapped);
+        const parsedJson = parseResult.value;
         // If parsedJson is anything aside from an error, then we want to use the parsed value
         // This allows us to interpret values like 'null' --> null, 'false' --> false
-        if (!utils.isError(parsedJson) && !utils.isInvalid(parsedJson)) {
+        if (!parseResult.error &&
+            (customValueParser || (!utils.isInvalid(parsedJson) && !utils.isInexactInteger(fieldValue, parsedJson)))) {
             return parsedJson;
         } else if (fieldValue === 'undefined') {
             return undefined;
@@ -640,11 +643,11 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
      *   and the values (from the given line)
      * @returns {Object} created json document
      */
-    function createDocument(headerFields: HeaderField[], line: string[]) {
+    function createDocument(headerFields: HeaderField[], line: string[], wrapped: boolean[]) {
         // Reduce the keys into a JSON document representing the given line
         return headerFields.reduce((document, headerField) => {
             // If there is a value at the key's index in the line, set the value; otherwise null
-            const value = retrieveRecordValueFromLine(headerField, line);
+            const value = retrieveRecordValueFromLine(headerField, line, wrapped);
 
             // When expandNestedPaths is disabled, use the header field as a literal key so that
             //   '.' characters within it are not treated as nested path separators
@@ -770,8 +773,10 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
         const { skip = 0, limit } = options,
             page = params.recordLines.slice(skip, limit === undefined ? undefined : skip + limit);
 
-        // For each line, create the document and add it to the array of documents
-        return page.reduce((generatedJsonObjects: object[], line: string[]) => {
+        // For each line, create the document
+        return page.map((line: string[]) => {
+            // Decoding removes the wraps, so remember which of the fields had them
+            const wrapped = line.map((fieldValue) => utils.isStringRepresentation(fieldValue, options));
 
             line = line.map((fieldValue: string) => {
                 // Perform the necessary operations on each line
@@ -781,41 +786,40 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 return fieldValue;
             });
 
-            const generatedDocument = createDocument(params.headerFields, line);
-            return generatedJsonObjects.concat(generatedDocument);
-
-        }, []);
+            return createDocument(params.headerFields, line, wrapped);
+        });
     }
 
     /**
      * Attempts to parse the provided value. If it is not parsable, then an error is returned
      */
-    function parseValue(value: string) {
+    function parseValue(value: string, wasWrapped: boolean) {
         try {
             const isWrapLiteral = Boolean(options.delimiter.wrap) && value === options.delimiter.wrap;
-            // A value that begins with the eol delimiter and then a wrap is a quoted string that keeps its
-            //   leading whitespace, so it is returned as it is: reading it as json would drop both.
+            // A value that was wrapped, or that begins with the eol delimiter and then a wrap, is a quoted
+            //   string that keeps its surrounding whitespace, so it is returned as it is: reading it as json
+            //   would drop both.
             const trimmed = value.trim(),
                 isDoubleQuoted = trimmed.length >= 2 && trimmed[0] === '"' && trimmed[trimmed.length - 1] === '"',
                 isQuoted = utils.isStringRepresentation(value, options) ||
-                    Boolean(options.delimiter.eol) && value.startsWith(options.delimiter.eol) &&
+                    (wasWrapped || Boolean(options.delimiter.eol) && value.startsWith(options.delimiter.eol)) &&
                     (utils.isStringRepresentation(trimmed, options) || isDoubleQuoted);
             // A caller who supplies a parser decides what a value is, so the guards below, which keep the
             //   built-in json detection from corrupting a quoted string, do not apply to it.
             if (!customValueParser && (isWrapLiteral || isQuoted) && !utils.isDateRepresentation(value)) {
-                return value;
+                return { value, error: false };
             }
 
             const parsedJson = valueParserFn(value);
 
             // If the parsed value is an array, then we also need to trim record values, if specified
             if (Array.isArray(parsedJson)) {
-                return trimArrayValues(parsedJson);
+                return { value: trimArrayValues(parsedJson), error: false };
             }
 
-            return parsedJson;
+            return { value: parsedJson, error: false };
         } catch (err) {
-            return err;
+            return { value: err, error: true };
         }
     }
 

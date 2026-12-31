@@ -200,6 +200,7 @@ Returns the CSV `string` or rejects with an `Error` if there was an issue.
       5cf7ca3616c91100018844bf,Cars,"[{""name"":""Supercharger""},{""name"":""Turbocharger""}]"
       ```
   	* Note: This may result in CSV output that does not map back exactly to the original JSON.
+  	* Note: Arrays under protected keys such as `constructor` and `prototype` are not unwound.
   * `useDateIso8601Format` - Boolean - Should date values be converted to an ISO8601 date string?
     * Default: `false`
     * Note: If selected, values will be converted using `toISOString()` rather than `toString()` or `toLocaleString()` depending on the other options provided.
@@ -246,6 +247,7 @@ Returns the JSON object array (`object[]`) or rejects with an `Error` if there w
     * Default: `0`
   * `parseValue` - Function - Specify how `String` representations of field values should be parsed when converting back to JSON. This function is provided a single `String` and can return any value.
     * Default: `JSON.parse` - An attempt is made to convert the String back to its original value using `JSON.parse`.
+    * Note: By default, integers that would not keep all of their digits as a `Number` (e.g., `9007199254740993`) are kept as a `String`. Provide `JSON.parse` here to convert them anyway.
   * `trimHeaderFields` - Boolean - Should the header fields be trimmed? 
     * Default: `false`
   * `trimFieldValues` - Boolean - Should the field values be trimmed? 
