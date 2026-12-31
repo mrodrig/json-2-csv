@@ -289,6 +289,33 @@ export function runTests() {
                 assert.deepEqual(csv2json(csv, { delimiter }), records);
             });
 
+            it('should wrap an empty value when the field delimiter is empty', () => {
+                const csv = json2csv([{ a: '' }], { delimiter: { field: '' } });
+                assert.equal(csv, '"a"\n""');
+            });
+
+            it('should wrap a header field and a field value that end with part of the field delimiter', () => {
+                const csv = json2csv([{ 'a|': 'x|', b: 'y' }], {
+                    delimiter: { field: '||' }
+                });
+                assert.equal(csv, '"a|"||b\n"x|"||y');
+            });
+
+            it('should not wrap the last field of a row for ending with part of the field delimiter', () => {
+                const csv = json2csv([{ a: 'x', 'b|': 'y|' }], {
+                    delimiter: { field: '||' }
+                });
+                assert.equal(csv, 'a||b|\nx||y|');
+            });
+
+            ['";', '|\n'].forEach((eol) => {
+                it(`should round-trip a last field that ends with part of the field delimiter (eol ${JSON.stringify(eol)})`, () => {
+                    const testDelimiter = { delimiter: { field: '||', eol } },
+                        records = [{ h: '|' }, { h: 'x' }, { h: 'y|' }];
+                    assert.deepEqual(csv2json(json2csv(records, testDelimiter), testDelimiter), records);
+                });
+            });
+
             it('should wrap a field value that ends with part of an end of line delimiter that overlaps itself', () => {
                 const records = [{ k: 'm', v: 'xa' }, { k: 'n', v: 'z' }],
                     delimiter = { eol: 'aa' };

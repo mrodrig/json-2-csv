@@ -632,6 +632,66 @@ export function runTests() {
                 assert.deepEqual(jsonWithTrailingEmptyField, [{ a: 1, b: '' }]);
             });
 
+            ['||', '::', ', ', '<->'].forEach((field) => {
+                it(`should split fields on a delimiter with more than one character (${field})`, () => {
+                    const csv = [
+                        ['a', 'b', 'c'],
+                        ['1', '"x""y"', 'z'],
+                        ['', `"p${field}q"`, ''],
+                        ['"line\nbreak"', '', '"end"'],
+                    ].map((row) => row.join(field)).join('\n');
+
+                    assert.deepEqual(csv2json(csv, { delimiter: { field } }), [
+                        { a: 1, b: 'x"y', c: 'z' },
+                        { a: '', b: `p${field}q`, c: '' },
+                        { a: 'line\nbreak', b: '', c: 'end' }
+                    ]);
+                });
+            });
+
+            ['a"', '"a'].forEach((field) => {
+                it(`should keep an escaped wrap in a value when the field delimiter contains the wrap (${field})`, () => {
+                    assert.deepEqual(csv2json('h\n"""a"\nb\n"""a"', { delimiter: { field } }),
+                        [{ h: '"a' }, { h: 'b' }, { h: '"a' }]);
+                });
+            });
+
+            [',', '||'].forEach((field) => {
+                it(`should keep a field delimiter that ends the csv inside an unclosed wrapped value (${field})`, () => {
+                    const testDelimiter = { delimiter: { field } };
+                    assert.deepEqual(csv2json(`h\n"x${field}`, testDelimiter), [{ h: `"x${field}` }]);
+                    assert.deepEqual(csv2json(`h\n"x${field}${field}`, testDelimiter), [{ h: `"x${field}${field}` }]);
+                    assert.deepEqual(csv2json(`h${field}k\n1${field}"x${field}`, testDelimiter), [{ h: 1, k: `"x${field}` }]);
+                });
+
+                // The closing wrap and the first character of the eol read as an escaped wrap. This eol is
+                //   documented as not supported for a row that ends with a wrapped value.
+                it(`should read a wrapped last value and an eol that starts with the wrap as one value (${field})`, () => {
+                    const testDelimiter = { delimiter: { field, eol: '";' } };
+                    assert.deepEqual(csv2json(`h${field}j";x${field}"${field}"";end${field}ok`, testDelimiter),
+                        [{ h: 'x', j: `"${field}";end${field}ok` }]);
+                    assert.deepEqual(csv2json(`h${field}j";"${field}"${field}x";end${field}ok`, testDelimiter),
+                        [{ h: field, j: 'x' }, { h: 'end', j: 'ok' }]);
+                });
+
+                // The opening wrap and the start of the value read as the eol, the other half of the same limit.
+                it(`should read an opening wrap and a value that starts with the rest of the eol as an eol (${field})`, () => {
+                    const testDelimiter = { delimiter: { field, eol: '";' } };
+                    assert.deepEqual(csv2json(`h${field}j";";${field}"${field}x`, testDelimiter),
+                        [{ h: '', j: `"${field}x` }]);
+                });
+            });
+
+            it('should round-trip values that hold part of a multi-character field delimiter', () => {
+                const testDelimiter = { delimiter: { field: '||' } },
+                    documents = [
+                        { 'a|': 'x|', b: '|', c: '|y' },
+                        { 'a|': '|||', b: '', c: '"|"' },
+                        { 'a|': '|"', b: 'z', c: '|' }
+                    ];
+                assert.deepEqual(csv2json(json2csv(documents, testDelimiter), testDelimiter), documents);
+            });
+
             it('should not treat a wrap delimiter inside a consumed EOL as the next field state', () => {
                 const json = csv2json('a,b;"1,2;"', {
                     delimiter: { eol: ';"' }

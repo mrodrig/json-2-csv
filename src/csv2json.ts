@@ -85,6 +85,8 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
         const lines = [],
             lastCharacterIndex = csv.length - 1,
             eolDelimiterLength = options.delimiter.eol.length,
+            fieldDelimiterLength = options.delimiter.field.length,
+            canSplitFields = utils.canSplitFields(options.delimiter),
             stateVariables = {
                 insideWrapDelimiter: false,
                 parsingValue: true,
@@ -115,6 +117,13 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
         //   path returns before that read, so it cannot hold a stale answer.
         let recordEndsAtEof = false;
 
+        /**
+         * Returns true when a field delimiter, which may have more than one character, starts at `position`.
+         */
+        function isFieldDelimiterAt(position: number): boolean {
+            return canSplitFields && csv.startsWith(options.delimiter.field, position);
+        }
+
         function firstUnescapedWrapFrom(from: number): number {
             let position = Math.max(from, 0);
 
@@ -139,7 +148,7 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
          */
         function closesField(position: number): boolean {
             return position === lastCharacterIndex ||
-                csv[position + 1] === options.delimiter.field ||
+                isFieldDelimiterAt(position + 1) ||
                 utils.getNCharacters(csv, position + 1, eolDelimiterLength) === options.delimiter.eol;
         }
 
@@ -180,7 +189,7 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                     return false;
                 }
 
-                return (csv[position + 1] === options.delimiter.field ||
+                return (isFieldDelimiterAt(position + 1) ||
                     utils.getNCharacters(csv, position + 1, eolDelimiterLength) === options.delimiter.eol) &&
                     recordWidthAfter(position) !== -1;
             }
@@ -226,10 +235,10 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 if (utils.getNCharacters(csv, position, eolDelimiterLength) === options.delimiter.eol) {
                     break;
                 }
-                if (character === options.delimiter.field) {
+                if (isFieldDelimiterAt(position)) {
                     width += 1;
                     atFieldStart = true;
-                    position += 1;
+                    position += fieldDelimiterLength;
                     continue;
                 }
                 if (atFieldStart && character === options.delimiter.wrap) {
@@ -256,7 +265,7 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                     }
                     // A quoted field is followed by the field delimiter or the eol, never by more text.
                     if (position < csv.length &&
-                        csv[position] !== options.delimiter.field &&
+                        !isFieldDelimiterAt(position) &&
                         utils.getNCharacters(csv, position, eolDelimiterLength) !== options.delimiter.eol) {
                         return -1;
                     }
@@ -294,6 +303,17 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             // Next n characters, including the current character, where n = length(EOL delimiter)
             // This allows for the checking of an EOL delimiter when if it is more than a single character (eg. '\r\n')
             nextNChar = utils.getNCharacters(csv, index, eolDelimiterLength);
+            // A field delimiter inside a wrapped value is content, even when the wrap is never closed and the
+            //   delimiter ends the csv
+            const isFieldDelimiter = !stateVariables.insideWrapDelimiter && isFieldDelimiterAt(index),
+                // Number of characters the loop moves past, all of a field delimiter or a single character
+                tokenLength = isFieldDelimiter ? fieldDelimiterLength : 1,
+                isLastToken = index + tokenLength === csv.length,
+                // The characters before this one only count as a field delimiter when none of them belong
+                //   to the delimiter that was read before the current value (eg. "||" + "|")
+                followsFieldDelimiter = index >= fieldDelimiterLength &&
+                    (index === stateVariables.startIndex || index - fieldDelimiterLength >= stateVariables.startIndex) &&
+                    isFieldDelimiterAt(index - fieldDelimiterLength);
             // A physical newline still separates the header when the configured EOL starts with a wrap
             //   and the next record begins with that EOL.
             const isHeaderLineBreak = headerWidth < 0 &&
@@ -325,14 +345,14 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
             }
 
             if ((nextNChar === options.delimiter.eol && !stateVariables.insideWrapDelimiter ||
-                index === lastCharacterIndex) && charBefore === options.delimiter.field) {
+                isLastToken) && followsFieldDelimiter) {
                 // If we reached an EOL delimiter or the end of the csv and the previous character is a field delimiter...
 
                 // If the start index is the current index (and since the previous character is a comma),
                 //   then the value being parsed is an empty value accordingly, add an empty string
                 if (nextNChar === options.delimiter.eol && stateVariables.startIndex === index) {
                     splitLine.push('');
-                } else if (character === options.delimiter.field) {
+                } else if (isFieldDelimiter) {
                     // If we reached the end of the CSV, there's no new line, and the current character is a comma
                     // then add an empty string for the current value
                     splitLine.push('');
@@ -365,9 +385,9 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 // this adjustment, a character that is also a field delimiter can be
                 // parsed again as part of the next record.
                 if (nextNChar === options.delimiter.eol) {
-                    index += eolDelimiterLength - 1;
+                    index += eolDelimiterLength - tokenLength;
                 }
-            } else if (index === lastCharacterIndex && character === options.delimiter.field) {
+            } else if (isLastToken && isFieldDelimiter) {
                 // If we reach the end of the CSV and the current character is a field delimiter
 
                 // A wrapped value was already added when its closing delimiter was parsed.
@@ -413,9 +433,9 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 // this adjustment, a character that is also a field delimiter can be
                 // parsed again as part of the next record.
                 if (nextNChar === options.delimiter.eol) {
-                    index += eolDelimiterLength - 1;
+                    index += eolDelimiterLength - tokenLength;
                 }
-            } else if (character === options.delimiter.wrap && charBefore === options.delimiter.field &&
+            } else if (character === options.delimiter.wrap && followsFieldDelimiter &&
                 !stateVariables.insideWrapDelimiter && !stateVariables.parsingValue) {
                 // If we reached a wrap delimiter after a comma and we aren't inside a wrap delimiter
 
@@ -441,13 +461,13 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                     options.delimiter.wrap + options.delimiter.wrap ?
                     index + countLeadingWrapDelimiters(csv.substring(index)) :
                     index + 1 + eolDelimiterLength;
-            } else if (charBefore === options.delimiter.field && character === options.delimiter.wrap &&
+            } else if (followsFieldDelimiter && character === options.delimiter.wrap &&
                 !stateVariables.insideWrapDelimiter &&
                 utils.getNCharacters(csv, index + 1, eolDelimiterLength) === options.delimiter.eol) {
                 // We reached the start of a wrapped new field that begins with an EOL delimiter
 
                 // Retrieve the remaining value and add it to the split line list of values
-                splitLine.push(csv.substring(stateVariables.startIndex, index - 1));
+                splitLine.push(csv.substring(stateVariables.startIndex, index - fieldDelimiterLength));
 
                 stateVariables.startIndex = index;
                 stateVariables.parsingValue = true;
@@ -469,20 +489,20 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
 
                 stateVariables.insideWrapDelimiter = true;
                 stateVariables.parsingValue = true;
-            } else if (character === options.delimiter.wrap && charAfter === options.delimiter.field && stateVariables.insideWrapDelimiter &&
+            } else if (character === options.delimiter.wrap && isFieldDelimiterAt(index + 1) && stateVariables.insideWrapDelimiter &&
                 index >= stateVariables.eolEnd) {
                 // If we reached a wrap delimiter with a field delimiter after it (ie. *",)
 
                 splitLine.push(csv.substring(stateVariables.startIndex, index + 1));
-                stateVariables.startIndex = index + 2; // next value starts after the field delimiter
+                stateVariables.startIndex = index + 1 + fieldDelimiterLength; // next value starts after the field delimiter
                 stateVariables.insideWrapDelimiter = false;
                 stateVariables.parsingValue = false;
                 stateVariables.eolEnd = -1;
-            } else if (character === options.delimiter.wrap && charBefore === options.delimiter.field &&
+            } else if (character === options.delimiter.wrap && followsFieldDelimiter &&
                 !stateVariables.insideWrapDelimiter && stateVariables.parsingValue) {
                 // If we reached a wrap delimiter with a field delimiter after it (ie. ,"*)
 
-                splitLine.push(csv.substring(stateVariables.startIndex, index - 1));
+                splitLine.push(csv.substring(stateVariables.startIndex, index - fieldDelimiterLength));
                 stateVariables.insideWrapDelimiter = true;
                 stateVariables.parsingValue = true;
                 stateVariables.startIndex = index;
@@ -501,37 +521,37 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
                 //   would clear it does not run on this path.
                 stateVariables.justParsedDoubleQuote = true;
                 continue;
-            } else if (character === options.delimiter.field && charBefore === options.delimiter.wrap &&
+            } else if (isFieldDelimiter && charBefore === options.delimiter.wrap &&
                 options.delimiter.eol.endsWith(options.delimiter.wrap) &&
                 csv.substring(index - eolDelimiterLength, index) === options.delimiter.eol &&
-                charAfter !== options.delimiter.wrap && !stateVariables.insideWrapDelimiter && stateVariables.parsingValue) {
+                csv[index + fieldDelimiterLength] !== options.delimiter.wrap && !stateVariables.insideWrapDelimiter && stateVariables.parsingValue) {
                 splitLine.push('');
-                stateVariables.startIndex = index + 1;
-            } else if (character === options.delimiter.field && charBefore !== options.delimiter.wrap &&
-                charAfter !== options.delimiter.wrap && !stateVariables.insideWrapDelimiter &&
+                stateVariables.startIndex = index + fieldDelimiterLength;
+            } else if (isFieldDelimiter && charBefore !== options.delimiter.wrap &&
+                csv[index + fieldDelimiterLength] !== options.delimiter.wrap && !stateVariables.insideWrapDelimiter &&
                 stateVariables.parsingValue) {
                 // If we reached a field delimiter and are not inside the wrap delimiters (ie. *,*)
 
                 splitLine.push(csv.substring(stateVariables.startIndex, index));
-                stateVariables.startIndex = index + 1;
-            } else if (character === options.delimiter.field && charBefore === options.delimiter.wrap &&
-                charAfter !== options.delimiter.wrap && !stateVariables.insideWrapDelimiter &&
+                stateVariables.startIndex = index + fieldDelimiterLength;
+            } else if (isFieldDelimiter && charBefore === options.delimiter.wrap &&
+                csv[index + fieldDelimiterLength] !== options.delimiter.wrap && !stateVariables.insideWrapDelimiter &&
                 stateVariables.parsingValue) {
                 // A wrap in the middle of an unquoted field is a literal character, so a field delimiter
                 //   after it still splits the field (see #316).
                 splitLine.push(csv.substring(stateVariables.startIndex, index));
-                stateVariables.startIndex = index + 1;
-            } else if (character === options.delimiter.field && charBefore === options.delimiter.wrap &&
-                charAfter !== options.delimiter.wrap && !stateVariables.parsingValue) {
+                stateVariables.startIndex = index + fieldDelimiterLength;
+            } else if (isFieldDelimiter && charBefore === options.delimiter.wrap &&
+                csv[index + fieldDelimiterLength] !== options.delimiter.wrap && !stateVariables.parsingValue) {
                 // If we reached a field delimiter, the previous character was a wrap delimiter, and the
                 //   next character is not a wrap delimiter (ie. ",*)
 
                 stateVariables.insideWrapDelimiter = false;
                 stateVariables.parsingValue = true;
-                stateVariables.startIndex = index + 1;
+                stateVariables.startIndex = index + fieldDelimiterLength;
             }
-            // Otherwise increment to the next character
-            index++;
+            // Otherwise move past the current character or field delimiter
+            index += tokenLength;
             // Reset the double quote state variable
             stateVariables.justParsedDoubleQuote = false;
         }

@@ -204,14 +204,14 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         // #185 - generate a keys list to avoid finding native Map() methods
         const fieldTitleMapKeys = Object.keys(options.fieldTitleMap);
 
-        const resolvedHeaders = params.headerFields.map(function (field) {
+        const resolvedHeaders = params.headerFields.map(function (field, index) {
             const lookupKey = trimHeaderField(field),
                 keyTitle = keyTitles.get(field),
                 hasCustomTitle = keyTitle !== undefined || fieldTitleMapKeys.includes(lookupKey),
                 preserveWhitespace = options.prependHeader &&
                     !options.wrapAllFields &&
                     !hasCustomTitle &&
-                    (field.includes(options.delimiter.field) ||
+                    (includesFieldDelimiter(field, index === params.headerFields.length - 1) ||
                         field.includes(options.delimiter.wrap) ||
                         field.match(crlfSearchRegex) !== null ||
                         options.wrapBooleans && (field === 'true' || field === 'false'));
@@ -245,6 +245,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             .filter(({ sanitized }) => !sanitized)
             .map(({ headerKey }) => headerKey));
         const headerCells = resolvedHeaders.map(({ headerKey: resolvedHeaderKey, sanitized, wrapBoolean }, index) => {
+            const isLastField = index === resolvedHeaders.length - 1;
             let headerKey = resolvedHeaderKey;
 
             if (options.preventCsvInjection && (sanitized || !headerKey ||
@@ -267,12 +268,12 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             }
 
             if (options.wrapAllFields ||
-                headerKey.includes(options.delimiter.field) ||
+                includesFieldDelimiter(headerKey, isLastField) ||
                 headerKey.includes(options.delimiter.wrap) ||
                 includesEol(headerKey) ||
                 headerKey.match(crlfSearchRegex) !== null ||
                 wrapBoolean) {
-                return wrapFieldValueWithMeta(headerKey);
+                return wrapFieldValueWithMeta(headerKey, isLastField);
             }
 
             return { value: headerKey, wrapped: false };
@@ -411,11 +412,11 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
             const recordFieldData = retrieveRecordFieldData(record, params.headerFields),
 
                 // Process the data in this record and return the
-                processedRecordData = recordFieldData.map((fieldValue) => {
+                processedRecordData = recordFieldData.map((fieldValue, index) => {
                     fieldValue = trimRecordFieldValue(fieldValue);
                     fieldValue = preventCsvInjection(fieldValue);
                     const stringified = customValueParser ? customValueParser(fieldValue, recordFieldValueToString) : recordFieldValueToString(fieldValue);
-                    return wrapFieldValueWithMeta(stringified);
+                    return wrapFieldValueWithMeta(stringified, index === recordFieldData.length - 1);
                 });
 
             // Join the record data by the field delimiter
@@ -534,13 +535,26 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
     }
 
     /**
+     * Checks if a value would be split by the field delimiter. The delimiter that follows the value is
+     * appended, the end of line delimiter for the last field of a row, since a value may end with
+     * part of the field delimiter, eg. "a|" followed by "||"
+     */
+    function includesFieldDelimiter(fieldValue: string, isLastField: boolean) {
+        const fieldDelimiter = options.delimiter.field,
+            nextDelimiter = isLastField ? options.delimiter.eol : fieldDelimiter,
+            position = (fieldValue + nextDelimiter).indexOf(fieldDelimiter);
+        return fieldValue.includes(fieldDelimiter) ||
+            utils.canSplitFields(options.delimiter) && position !== -1 && position < fieldValue.length;
+    }
+
+    /**
      * Escapes quotation marks in the field value, if necessary, and appropriately
      * wraps the record field value if it contains a comma (field delimiter),
      * quotation mark (wrap delimiter), or a line break (CRLF), or if the
      * wrapAllFields option is enabled. The end of line delimiter is only checked
      * for when checkEol is true
      */
-    function wrapFieldValueWithMeta(fieldValue: string, checkEol = true): { value: string; wrapped: boolean } {
+    function wrapFieldValueWithMeta(fieldValue: string, isLastField: boolean, checkEol = true): { value: string; wrapped: boolean } {
         const wrapDelimiter = options.delimiter.wrap;
         let wrapped = false;
 
@@ -564,7 +578,7 @@ export const Json2Csv = function (options: DefaultJson2CsvOptions) {
         // when wrapAllFields is specified, every field is wrapped, even the ones which do not strictly
         //   require it per RFC 4180 (see https://github.com/mrodrig/json-2-csv/issues/281)
         if (options.wrapAllFields ||
-            fieldValue.includes(options.delimiter.field) ||
+            includesFieldDelimiter(fieldValue, isLastField) ||
             fieldValue.includes(options.delimiter.wrap) ||
             checkEol && includesEol(fieldValue) ||
             fieldValue.match(crlfSearchRegex) ||
